@@ -224,6 +224,14 @@ fn text_box<R>(ui: &mut egui::Ui, id: &str, max_height: f32, add: impl FnOnce(&m
     ui.scope(|ui| {
         ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         ui.spacing_mut().scroll.bar_width = 8.0;
+        // A solid handle is painted with the widgets' `bg_fill`, the same in
+        // every state in the glass themes: give it one per state (only
+        // `bg_fill` changes, which the frameless text field does not use).
+        let p = crate::glass::Palette::get(ui.ctx());
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.bg_fill = p.text3;
+        w.hovered.bg_fill = p.text2;
+        w.active.bg_fill = p.accent;
         egui::ScrollArea::vertical()
             .id_salt(id)
             .max_height(max_height)
