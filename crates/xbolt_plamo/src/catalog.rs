@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-FileCopyrightText: 2026 Hideyuki Tanaka (plamo-translate-desktop, commit 3d69a11)
 //! The PLaMo translation models on Hugging Face.
 //!
 //! PFN publishes one repository per size of PLaMo 3 Translate, named

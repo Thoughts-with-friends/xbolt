@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-FileCopyrightText: 2026 Hideyuki Tanaka (plamo-translate-desktop, commit 3d69a11)
 //! In-process inference with llama.cpp (feature `llama`).
 //!
 //! A model is loaded on its own worker thread, which owns the model and its

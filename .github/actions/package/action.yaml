@@ -30,7 +30,8 @@ runs:
         exe=xbolt
         [[ "$RUNNER_OS" == "Windows" ]] && exe=xbolt.exe
         mkdir -p "build/${{ inputs.name }}"
-        cp "$dir/$exe" LICENSE* README.md "build/${{ inputs.name }}/"
+        cp "$dir/$exe" README.md "build/${{ inputs.name }}/"
+        cp -r LICENSES "build/${{ inputs.name }}/"
         cp crates/xbolt_plamo/NOTICE.md "build/${{ inputs.name }}/NOTICE-plamo.md"
 
     - name: Zip

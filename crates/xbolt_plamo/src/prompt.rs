@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-FileCopyrightText: 2026 Hideyuki Tanaka (plamo-translate-desktop, commit 3d69a11)
 //! The prompt of PLaMo 3 Translate.
 //!
 //! **PLaMo 3 Translate** (`pfnet/plamo-3-translate-*`) uses PFML3: special tokens
