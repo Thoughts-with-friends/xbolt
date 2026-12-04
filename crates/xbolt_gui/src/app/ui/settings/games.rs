@@ -8,7 +8,7 @@ use crate::{
     app::App,
     glass::{Button, Switch, widgets},
     i18n::K,
-    settings::{bdd_dir, bdd_files, dictionaries_dir, game_dir},
+    settings::{dictionaries_dir, game_dir},
 };
 
 fn lang_combo(ui: &mut egui::Ui, id: &str, value: &mut String) -> bool {
@@ -58,7 +58,6 @@ impl App {
         let mut import = false;
         let mut add_dir = false;
         let mut add_files = false;
-        let mut import_bdd = false;
 
         ui.horizontal(|ui| {
             widgets::section_title(ui, self.i18n.t(K::Game));
@@ -177,12 +176,7 @@ impl App {
                 ui.label(i18n.t(K::ExtraDictFiles));
                 ui.vertical(|ui| {
                     let mut remove = None;
-                    // The databases are ticked below.
-                    let bdd = bdd_dir();
                     for (i, f) in gs.dict_files.iter().enumerate() {
-                        if std::path::Path::new(f).starts_with(&bdd) {
-                            continue;
-                        }
                         ui.horizontal(|ui| {
                             if ui.add(Button::new("✕").small().ghost()).clicked() {
                                 remove = Some(i);
@@ -199,42 +193,6 @@ impl App {
                 ui.end_row();
             });
 
-        ui.horizontal(|ui| {
-            ui.label(i18n.t(K::BddTitle));
-            import_bdd = ui
-                .add(Button::new(i18n.t(K::BddImport)).small())
-                .on_hover_text(i18n.t(K::BddImportHover))
-                .clicked();
-        });
-        let bdd = bdd_files();
-        if bdd.is_empty() {
-            ui.label(widgets::muted(ui, i18n.t(K::BddNone)));
-        }
-        for p in bdd {
-            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            if xbolt_core::dict::eet::game(&p) == Some(game) {
-                let mut on = true;
-                ui.add_enabled(
-                    false,
-                    egui::Checkbox::new(&mut on, format!("{name}  ({})", i18n.t(K::BddAuto))),
-                );
-                continue;
-            }
-            let path = p.to_string_lossy().into_owned();
-            let mut on = gs.dict_files.contains(&path);
-            if ui
-                .checkbox(&mut on, name)
-                .on_hover_text(i18n.t(K::BddUseHover))
-                .changed()
-            {
-                if on {
-                    gs.dict_files.push(path);
-                } else {
-                    gs.dict_files.retain(|f| *f != path);
-                }
-                reload = true;
-            }
-        }
         ui.add(Switch::new(
             &mut self.s.only_matching_dicts,
             i18n.t(K::OnlyMatchingLanguages),
@@ -273,9 +231,6 @@ impl App {
                 .pick_files()
         {
             self.load_dictionary(game, crate::app::DictSource::Files(f), true);
-        }
-        if import_bdd {
-            self.import_bdd_dialog();
         }
         if reload && self.loaded_games.contains(&game) {
             self.reload_dict(game);

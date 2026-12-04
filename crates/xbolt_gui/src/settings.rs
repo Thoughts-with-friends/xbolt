@@ -279,25 +279,6 @@ pub(crate) fn dictionaries_dir(game: Game) -> PathBuf {
     game_dir(game).join("UserDictionaries")
 }
 
-/// ESP-ESM Translator's databases (`BDD/*.eet`), copied in: each mode loads
-/// the one named for its game, and the others it is given.
-pub(crate) fn bdd_dir() -> PathBuf {
-    PathBuf::from("./.xbolt/BDD")
-}
-
-/// The `.eet` files of [`bdd_dir`], by name.
-pub(crate) fn bdd_files() -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(bdd_dir())
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("eet")))
-        .collect();
-    files.sort();
-    files
-}
-
 /// The game's vocabulary caches (xTranslator's `Cache/<game>`), always loaded.
 pub(crate) fn cache_dir(game: Game) -> PathBuf {
     game_dir(game).join("Cache")

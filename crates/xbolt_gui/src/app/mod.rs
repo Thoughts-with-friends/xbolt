@@ -35,8 +35,6 @@ enum Msg {
     Restored(Vec<Result<Document, String>>, usize),
     /// A document read again (in another encoding).
     Reopened(PathBuf, Result<Document, String>),
-    /// ESP-ESM Translator databases copied into [`bdd_dir`](crate::settings::bdd_dir).
-    BddImported(Result<usize, String>),
     DictLoaded {
         game: Game,
         dict: Dictionary,

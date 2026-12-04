@@ -22,7 +22,7 @@ use xbolt_core::{
 use crate::{
     app::{App, DictSource, Msg},
     i18n::K,
-    settings::{bdd_dir, bdd_files, cache_dir, dictionaries_dir},
+    settings::{cache_dir, dictionaries_dir},
 };
 
 /// The dictionary of a game not loaded yet.
@@ -75,8 +75,7 @@ impl App {
     }
 
     /// Loads the dictionaries of `game` unless done: its own dictionaries and
-    /// vocabulary, the database named for it, and the folders and files of its
-    /// settings.
+    /// vocabulary, and the folders and files of its settings.
     pub(crate) fn ensure_dict(&mut self, game: Game) {
         if !self.loaded_games.insert(game) {
             return;
@@ -85,10 +84,7 @@ impl App {
         let mut dirs = vec![dictionaries_dir(game), cache_dir(game)];
         dirs.extend(gs.dict_dirs.iter().map(PathBuf::from));
         dirs.retain(|d| d.is_dir());
-        let mut files: Vec<PathBuf> = bdd_files()
-            .into_iter()
-            .filter(|p| xbolt_core::dict::eet::game(p) == Some(game))
-            .collect();
+        let mut files: Vec<PathBuf> = Vec::new();
         for f in gs.dict_files.iter().map(PathBuf::from) {
             if !f.is_file() {
                 self.log(format!("{}: {}", self.t(K::NotFound), f.display()));
@@ -98,46 +94,6 @@ impl App {
         }
         if !dirs.is_empty() || !files.is_empty() {
             self.load_dictionary(game, DictSource::Many { dirs, files }, false);
-        }
-    }
-
-    /// Copies ESP-ESM Translator's databases (a `BDD` folder, or the folder
-    /// holding one) into [`bdd_dir`], then loads them again.
-    pub(crate) fn import_bdd_dialog(&mut self) {
-        let Some(mut dir) = rfd::FileDialog::new().set_title("ESP-ESM Translator BDD").pick_folder() else {
-            return;
-        };
-        if dir.join("BDD").is_dir() {
-            dir.push("BDD");
-        }
-        self.log(format!("importing {}", dir.display()));
-        self.background(move || {
-            let copy = || -> std::io::Result<usize> {
-                let to = bdd_dir();
-                std::fs::create_dir_all(&to)?;
-                let mut n = 0;
-                for e in std::fs::read_dir(&dir)? {
-                    let p = e?.path();
-                    if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("eet")) {
-                        std::fs::copy(&p, to.join(p.file_name().unwrap_or_default()))?;
-                        n += 1;
-                    }
-                }
-                Ok(n)
-            };
-            Msg::BddImported(copy().map_err(|e| e.to_string()))
-        });
-    }
-
-    pub(crate) fn bdd_imported(&mut self, r: Result<usize, String>) {
-        match r {
-            Ok(n) => {
-                self.notify(format!("{}: {n}", self.t(K::BddImported)));
-                for g in self.loaded_games.clone() {
-                    self.reload_dict(g);
-                }
-            }
-            Err(e) => self.notify(e),
         }
     }
 

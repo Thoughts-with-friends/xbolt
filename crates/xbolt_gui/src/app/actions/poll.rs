@@ -83,7 +83,6 @@ impl App {
                     ));
                 }
                 Msg::Imported(r) => self.imported(r),
-                Msg::BddImported(r) => self.bdd_imported(r),
                 Msg::VocabularyBuilt { game, lines } => {
                     self.vocab_building = false;
                     for l in lines {

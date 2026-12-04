@@ -255,13 +255,6 @@ keys! {
     ReplacementsHover => "Applied in order to every translation taken from a dictionary (apply, heuristic), outside tags.",
     AddReplacement => "+ Replacement",
     NotFound => "Not found",
-    BddTitle => "ESP-ESM Translator databases",
-    BddImport => "Import BDD folder…",
-    BddImportHover => "Copies the .eet files of ESP-ESM Translator's BDD folder into xbolt. Each mode loads the one named for its game; tick others to use them too.",
-    BddImported => "Databases imported",
-    BddAuto => "this mode's game",
-    BddNone => "None imported.",
-    BddUseHover => "Also load it in this mode (a port: BDD_Oblivion.eet for Oblivion in Skyrim).",
     ExtraDictFiles => "Extra files",
 }
 

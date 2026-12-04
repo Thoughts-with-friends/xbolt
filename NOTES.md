@@ -73,10 +73,9 @@ The `BDD/*.eet` dictionaries.
 - `BDDOT_*` files are text-only, with no record or field.
 - Files for games without a mode (Oblivion, Morrowind, Fallout 3) are skipped
   when a folder is loaded.
-- "Import BDD folder" copies the `.eet` files into `./.xbolt/BDD`. Each mode
-  loads the one named for its game at start; any other can be ticked per mode
-  (`BDD_Oblivion.eet` in the Skyrim SE mode, for Oblivion's Skyrim port).
-- Dictionary files picked by hand are remembered per mode too, like folders.
+- Dictionary files picked by hand (`BDD_Oblivion.eet` for Oblivion's Skyrim
+  port) are remembered per mode and loaded at start, like folders: no
+  database is picked by its name.
 - Checked against its shipped files: about 85k pairs for Skyrim SE and 183k for
   Starfield.
 
