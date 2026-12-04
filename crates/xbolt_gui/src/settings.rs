@@ -228,6 +228,9 @@ pub(crate) struct GameSettings {
     pub dict_dirs: Vec<String>,
     /// String tables of the vocabulary (`Skyrim` for `Skyrim_english.STRINGS`).
     pub vocabulary: Vec<String>,
+    /// Replacements (`from`, `to`), in order, in translations taken from
+    /// dictionaries, outside tags (`__` → `　` for Japanese Oblivion).
+    pub replacements: Vec<(String, String)>,
 }
 
 impl Default for GameSettings {
@@ -245,6 +248,7 @@ impl GameSettings {
             strings_dir: String::new(),
             dict_dirs: Vec::new(),
             vocabulary: game.default_vocabulary().iter().map(|s| (*s).to_owned()).collect(),
+            replacements: Vec::new(),
         }
     }
 

@@ -49,9 +49,14 @@ studied from an installation and its files. No code is taken from it.
   - "Import translation" matches by these (`xbolt_core::dict::import`).
 - **Statuses:** untranslated, translated, machine, partial ("to review"),
   validated, locked. They match xTranslator's flags.
-- **Heuristic translation:** fills untranslated strings from dictionary pairs
-  that differ in numbers only. Results are marked "to review". Exact matches are
-  left to "Apply dictionary".
+- **Heuristic translation:** fills untranslated strings from the closest
+  dictionary pair, as xTranslator does, and shows how close it was in color:
+  - exact match: 100%, marked translated
+  - same words in other markup (books): 98%
+  - differs in numbers only: 99%
+  - otherwise by similarity (Levenshtein), down to a minimum set in the settings
+    (70% by default)
+  - anything below 100% is marked "to review"
 - **Backup before saving:** xTranslator's "Backup esp/esm" options:
   - simple mode (rename and save), which xbolt does as `file.esp.bak`, made once
   - advanced mode (a backup folder), which xbolt does as
@@ -70,6 +75,29 @@ The `BDD/*.eet` dictionaries.
   when a folder is loaded.
 - Checked against its shipped files: about 85k pairs for Skyrim SE and 183k for
   Starfield.
+
+### Books of ported games
+
+Ports change the markup of books, not their words. Oblivion's books in its
+Skyrim port (`Oblivion.esm`) against `BDD_Oblivion.eet`:
+
+- `<font face=1>` became `<font face='$SkyrimBooks'>`, `<font face=5>`
+  became `$HandwrittenFont`, `<p>` and `<HR>` became `<br>`.
+- `<IMG src="Book/x.dds">` became
+  `<img src='img://textures/tes4/menus/Book/x.dds'>`.
+- Only 62 of 578 books match exactly; 576 match with tags and whitespace
+  ignored.
+
+So books are also looked up by their words (`xbolt_core::dict::markup`), and
+the translation gets the document's tags: which tag became which is learned
+from the document's books the dictionary has. With it, 505 of the 578 books get
+a translation, marked "to review" (translators often re-wrapped lines, so the
+`<br>` count can differ).
+
+Japanese Oblivion writes spaces as `__` (full-width) and `_`. Each mode has
+replacement rules for dictionary translations, applied outside tags (image
+paths have underscores); the settings have a preset for this. They are not on
+by default: `_` is part of MCM keys such as `$MCM_Key`.
 
 ### plamo-translate-desktop
 

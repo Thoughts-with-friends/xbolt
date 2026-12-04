@@ -12,7 +12,11 @@ use std::{
 use rayon::prelude::*;
 use xbolt_core::{
     Game, Status,
-    dict::{Dictionary, Glossary, heuristic::HeuristicMatch},
+    dict::{
+        Dictionary, Glossary,
+        heuristic::HeuristicMatch,
+        markup::{Adapt, has_markup},
+    },
 };
 
 use crate::{
@@ -159,7 +163,11 @@ impl App {
             if (all || i == self.cur)
                 && let Some(dict) = self.dicts.get(&d.game)
             {
-                n += dict.apply(&mut d.entries, overwrite);
+                let adapt = Adapt {
+                    tags: dict.learn_tags(d.entries.iter().map(|e| (e.source.as_str(), e.record))),
+                    replace: self.s.game(d.game).replacements,
+                };
+                n += dict.apply(&mut d.entries, overwrite, &adapt);
             }
         }
         self.generation += 1;
@@ -190,8 +198,15 @@ impl App {
                 .filter(|(_, e)| e.is_open() && e.status == Status::Untranslated && !e.source.trim().is_empty())
                 .map(|(k, e)| (k, e.source.clone(), e.record))
                 .collect();
+            // Books with markup: which tag became which is learned from them.
+            let marked: Vec<(String, Option<_>)> = d
+                .entries
+                .iter()
+                .filter(|e| has_markup(&e.source))
+                .map(|e| (e.source.clone(), e.record))
+                .collect();
             if !todo.is_empty() {
-                work.push((i, dict.clone(), todo));
+                work.push((i, dict.clone(), todo, marked, self.s.game(d.game).replacements));
             }
         }
         let total: usize = work.iter().map(|w| w.2.len()).sum();
@@ -220,7 +235,11 @@ impl App {
                 let _ = tx.send(e);
                 ctx.request_repaint();
             };
-            for (doc, dict, todo) in work {
+            for (doc, dict, todo, marked, replace) in work {
+                let adapt = Adapt {
+                    tags: dict.learn_tags(marked.iter().map(|(s, r)| (s.as_str(), *r))),
+                    replace,
+                };
                 for chunk in todo.chunks(HEURISTIC_CHUNK) {
                     if cancel.load(Ordering::Relaxed) {
                         send(HeuristicEvent::Finished { cancelled: true });
@@ -229,7 +248,8 @@ impl App {
                     let found = chunk
                         .par_iter()
                         .filter_map(|(k, src, record)| {
-                            dict.heuristic_translation(src, *record, min_score).map(|t| (*k, t))
+                            dict.heuristic_translation(src, *record, min_score, &adapt)
+                                .map(|t| (*k, t))
                         })
                         .collect();
                     send(HeuristicEvent::Found {
