@@ -77,10 +77,10 @@ jobs:
       - name: Doc tests
         run: cargo test --workspace --doc --locked ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }}
 
-  # Binaries to try out, per platform and variant.
+  # Binaries to try out, per platform and variant. Not after `check`: that
+  # builds in debug, so there is nothing to share, and waiting only delays.
   build:
     name: Build (${{ matrix.os }}, ${{ matrix.variant }})
-    needs: [fmt, check]
     strategy:
       fail-fast: false
       matrix:
