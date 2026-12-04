@@ -39,8 +39,16 @@ commit `9aa38d6`).
     others.
 
 - **Modes:** one per game (Skyrim LE, Skyrim SE/AE, Fallout 4, Fallout 76,
-  Fallout NV, Starfield, Morrowind). Each mode has its own string encodings, string-table
+  Fallout NV, Starfield, Morrowind, Oblivion). Each mode has its own string encodings, string-table
   names and dictionaries. See `xbolt_core::game`.
+- **Oblivion**: the same plugins as Skyrim's but with 20-byte record and
+  group headers (no form version), found by `HEDR` at offset 20, and never
+  localized. Its text fields differ (`FieldDefs::oblivion`): books keep their
+  text in `DESC`, faction ranks are `FACT:MNAM`/`FNAM`, skill levels
+  `SKIL:ANAM`/`JNAM`/`ENAM`/`MNAM`. Japanese translations are in Shift-JIS.
+  Checked with Morroblivion and its Japanese translation: all seven plugins
+  round trip byte for byte, and its master and translated plugin pair into
+  41k pairs.
 - **Morrowind** (`xbolt_esp::tes3`): `TES3` plugins have 16-byte record
   headers, 32-bit subrecord sizes, no groups and no form ids. Records are named
   by `NAME` (`INAM` for dialogue responses). Cell names and dialogue topics are

@@ -5,7 +5,7 @@ use std::{
 };
 
 use xbolt_esp::{
-    Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile,
+    Encoding, Plugin, PluginString, StringList, StringLocation, StringsFile,
     tes3::{self, Tes3Plugin},
 };
 
@@ -190,7 +190,13 @@ impl Document {
         let ext = ext_of(path);
         let bytes = std::fs::read(path).map_err(Error::io(path))?;
         // Morrowind's plugins are of one game only, whatever the mode.
-        let game = if tes3::is_tes3(&bytes) { Game::Morrowind } else { game };
+        let game = if tes3::is_tes3(&bytes) {
+            Game::Morrowind
+        } else if Plugin::is_oblivion(&bytes) {
+            Game::Oblivion
+        } else {
+            game
+        };
         let enc = forced.map_or_else(
             || game.encoding(source_lang),
             |e| Encoding {
@@ -330,7 +336,7 @@ impl Document {
             path: path.to_owned(),
             source,
         })?;
-        let mut strings = plugin.extract_strings(&FieldDefs::skyrim(), enc);
+        let mut strings = plugin.extract_strings(&plugin.field_defs(), enc);
         let localized = plugin.is_localized();
         let decoded = strings.iter().map(|s| s.decoded).max().unwrap_or_default();
         let label = if localized && decoded == xbolt_esp::Decoded::Ascii {
@@ -594,7 +600,7 @@ impl Document {
                         path: out.to_owned(),
                         source,
                     };
-                    p.apply_strings(&FieldDefs::skyrim(), enc, &edits).map_err(wrap)?;
+                    p.apply_strings(&p.field_defs(), enc, &edits).map_err(wrap)?;
                     put(&mut report, backup, out, &p.to_bytes().map_err(wrap)?)?;
                     report.written.push(out.to_owned());
                 }

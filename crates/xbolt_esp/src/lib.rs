@@ -1,5 +1,6 @@
 //! Reader and writer for Bethesda plugins (`.esp`, `.esm`, `.esl`) of the
-//! Skyrim / Fallout 4 generation (24-byte record and group headers) and for
+//! Skyrim / Fallout 4 generation (24-byte record and group headers; Oblivion's
+//! 20-byte ones too) and for
 //! their localized string tables (`.strings`, `.dlstrings`, `.ilstrings`);
 //! Morrowind's plugins in [`tes3`].
 //!

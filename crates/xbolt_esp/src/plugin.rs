@@ -14,6 +14,8 @@ pub const LOCALIZED_FLAG: u32 = 0x0000_0080;
 /// Record flag: the data is zlib-compressed, preceded by its inflated size.
 const COMPRESSED_FLAG: u32 = 0x0004_0000;
 const HEADER_LEN: usize = 24;
+/// Oblivion's headers lack the form version and its neighbour.
+const OBLIVION_HEADER_LEN: usize = 20;
 
 const GRUP: Sig = Sig::new("GRUP");
 const TES4: Sig = Sig::new("TES4");
@@ -126,6 +128,8 @@ pub enum Node {
 pub struct Plugin {
     /// The `TES4` header record.
     pub header: Record,
+    /// Oblivion's layout: 20-byte record and group headers.
+    pub oblivion: bool,
     pub nodes: Vec<Node>,
 }
 
@@ -163,14 +167,17 @@ impl PluginString {
     }
 }
 
-fn parse_record(c: &mut Cursor<'_>, sig: Sig) -> Result<Record> {
+fn parse_record(c: &mut Cursor<'_>, sig: Sig, oblivion: bool) -> Result<Record> {
     let start = c.pos - 4;
     let size = c.u32("record size")? as usize;
     let flags = c.u32("record flags")?;
     let form_id = c.u32("form id")?;
     let vc_info = c.u32("vc info")?;
-    let version = c.u16("form version")?;
-    let unknown = c.u16("record header")?;
+    let (version, unknown) = if oblivion {
+        (0, 0)
+    } else {
+        (c.u16("form version")?, c.u16("record header")?)
+    };
     let raw = c
         .take(size, "record data")
         .map_err(|_| Error::BadSize { offset: start, size })?
@@ -189,7 +196,7 @@ fn parse_record(c: &mut Cursor<'_>, sig: Sig) -> Result<Record> {
     })
 }
 
-fn parse_nodes(c: &mut Cursor<'_>, end: usize) -> Result<Vec<Node>> {
+fn parse_nodes(c: &mut Cursor<'_>, end: usize, oblivion: bool) -> Result<Vec<Node>> {
     let mut nodes = Vec::new();
     while c.pos < end {
         let sig = c.sig("signature")?;
@@ -202,13 +209,17 @@ fn parse_nodes(c: &mut Cursor<'_>, end: usize) -> Result<Vec<Node>> {
             let group_type = c.u32("group type")? as i32;
             let stamp = c.u16("group stamp")?;
             let unknown1 = c.u16("group header")?;
-            let version = c.u16("group version")?;
-            let unknown2 = c.u16("group header")?;
+            let (version, unknown2) = if oblivion {
+                (0, 0)
+            } else {
+                (c.u16("group version")?, c.u16("group header")?)
+            };
             let group_end = start + size;
-            if size < HEADER_LEN || group_end > end {
+            let header_len = if oblivion { OBLIVION_HEADER_LEN } else { HEADER_LEN };
+            if size < header_len || group_end > end {
                 return Err(Error::BadSize { offset: start, size });
             }
-            let children = parse_nodes(c, group_end)?;
+            let children = parse_nodes(c, group_end, oblivion)?;
             nodes.push(Node::Group(Group {
                 header: GroupHeader {
                     label,
@@ -221,7 +232,7 @@ fn parse_nodes(c: &mut Cursor<'_>, end: usize) -> Result<Vec<Node>> {
                 children,
             }));
         } else {
-            nodes.push(Node::Record(parse_record(c, sig)?));
+            nodes.push(Node::Record(parse_record(c, sig, oblivion)?));
         }
     }
     Ok(nodes)
@@ -305,7 +316,7 @@ impl Record {
         self.modified = Some(subrecords);
     }
 
-    fn write(&self, out: &mut Vec<u8>) -> Result<()> {
+    fn write(&self, out: &mut Vec<u8>, oblivion: bool) -> Result<()> {
         let data: std::borrow::Cow<'_, [u8]> = match &self.modified {
             None => std::borrow::Cow::Borrowed(&self.raw),
             Some(subs) => {
@@ -346,8 +357,10 @@ impl Record {
         out.extend_from_slice(&h.flags.to_le_bytes());
         out.extend_from_slice(&h.form_id.to_le_bytes());
         out.extend_from_slice(&h.vc_info.to_le_bytes());
-        out.extend_from_slice(&h.version.to_le_bytes());
-        out.extend_from_slice(&h.unknown.to_le_bytes());
+        if !oblivion {
+            out.extend_from_slice(&h.version.to_le_bytes());
+            out.extend_from_slice(&h.unknown.to_le_bytes());
+        }
         out.extend_from_slice(&data);
         Ok(())
     }
@@ -463,10 +476,10 @@ fn collect_mut<'a>(nodes: &'a mut [Node], out: &mut Vec<&'a mut Record>) {
     }
 }
 
-fn write_nodes(nodes: &[Node], out: &mut Vec<u8>) -> Result<()> {
+fn write_nodes(nodes: &[Node], out: &mut Vec<u8>, oblivion: bool) -> Result<()> {
     for n in nodes {
         match n {
-            Node::Record(r) => r.write(out)?,
+            Node::Record(r) => r.write(out, oblivion)?,
             Node::Group(g) => {
                 let start = out.len();
                 out.extend_from_slice(&GRUP.0);
@@ -475,9 +488,11 @@ fn write_nodes(nodes: &[Node], out: &mut Vec<u8>) -> Result<()> {
                 out.extend_from_slice(&g.header.group_type.to_le_bytes());
                 out.extend_from_slice(&g.header.stamp.to_le_bytes());
                 out.extend_from_slice(&g.header.unknown1.to_le_bytes());
-                out.extend_from_slice(&g.header.version.to_le_bytes());
-                out.extend_from_slice(&g.header.unknown2.to_le_bytes());
-                write_nodes(&g.children, out)?;
+                if !oblivion {
+                    out.extend_from_slice(&g.header.version.to_le_bytes());
+                    out.extend_from_slice(&g.header.unknown2.to_le_bytes());
+                }
+                write_nodes(&g.children, out, oblivion)?;
                 let size = u32::try_from(out.len() - start).map_err(|_| Error::TooLarge("group"))?;
                 out[start + 4..start + 8].copy_from_slice(&size.to_le_bytes());
             }
@@ -497,9 +512,29 @@ impl Plugin {
         if sig != TES4 {
             return Err(Error::NotAPlugin(sig.to_string()));
         }
-        let header = parse_record(&mut c, sig)?;
-        let nodes = parse_nodes(&mut c, bytes.len())?;
-        Ok(Self { header, nodes })
+        let oblivion = Self::is_oblivion(bytes);
+        let header = parse_record(&mut c, sig, oblivion)?;
+        let nodes = parse_nodes(&mut c, bytes.len(), oblivion)?;
+        Ok(Self {
+            header,
+            oblivion,
+            nodes,
+        })
+    }
+
+    /// Whether `bytes` are an Oblivion plugin: its `HEDR` comes right after
+    /// a 20-byte header.
+    pub fn is_oblivion(bytes: &[u8]) -> bool {
+        bytes.starts_with(b"TES4") && bytes.get(OBLIVION_HEADER_LEN..OBLIVION_HEADER_LEN + 4) == Some(b"HEDR")
+    }
+
+    /// The text fields of the plugin's game.
+    pub const fn field_defs(&self) -> FieldDefs {
+        if self.oblivion {
+            FieldDefs::oblivion()
+        } else {
+            FieldDefs::skyrim()
+        }
     }
 
     /// Serializes the plugin.
@@ -508,8 +543,8 @@ impl Plugin {
     /// When a record cannot be compressed or a size overflows.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        self.header.write(&mut out)?;
-        write_nodes(&self.nodes, &mut out)?;
+        self.header.write(&mut out, self.oblivion)?;
+        write_nodes(&self.nodes, &mut out, self.oblivion)?;
         Ok(out)
     }
 
@@ -664,6 +699,7 @@ mod tests {
         };
         let p = Plugin {
             header: tes4,
+            oblivion: false,
             nodes: vec![
                 group("BOOK", vec![Node::Record(book)]),
                 group("GMST", vec![Node::Record(gmst), Node::Record(gmst_int)]),
@@ -726,5 +762,55 @@ mod tests {
         assert_eq!(s[0].location, StringLocation::Localized(1));
         assert_eq!(s[0].text, "Name");
         assert_eq!(s[1].text, "Desc");
+    }
+
+    /// An Oblivion plugin: 20-byte headers, a book whose text is `DESC`.
+    fn oblivion_sample() -> Vec<u8> {
+        let mut b = Vec::new();
+        let sub = |b: &mut Vec<u8>, sig: &[u8; 4], d: &[u8]| {
+            b.extend(sig);
+            b.extend(u16::try_from(d.len()).unwrap().to_le_bytes());
+            b.extend(d);
+        };
+        let mut hedr = Vec::new();
+        sub(&mut hedr, b"HEDR", &[0; 12]);
+        b.extend(b"TES4");
+        b.extend(u32::try_from(hedr.len()).unwrap().to_le_bytes());
+        b.extend([0; 12]);
+        b.extend(&hedr);
+        let mut book = Vec::new();
+        sub(&mut book, b"EDID", b"Book1 ");
+        sub(&mut book, b"FULL", b"The Book ");
+        sub(&mut book, b"DESC", b"Long text ");
+        let grup_len = 20 + 20 + book.len();
+        b.extend(b"GRUP");
+        b.extend(u32::try_from(grup_len).unwrap().to_le_bytes());
+        b.extend(b"BOOK");
+        b.extend([0; 8]);
+        b.extend(b"BOOK");
+        b.extend(u32::try_from(book.len()).unwrap().to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend(0x0100_0ABCu32.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend(&book);
+        b
+    }
+
+    #[test]
+    fn oblivion_round_trip_and_translate() {
+        let bytes = oblivion_sample();
+        assert!(Plugin::is_oblivion(&bytes));
+        let mut p = Plugin::parse(&bytes).unwrap();
+        assert!(p.oblivion);
+        assert_eq!(p.to_bytes().unwrap(), bytes);
+        let defs = p.field_defs();
+        let s = p.extract_strings(&defs, Encoding::UTF8);
+        let got: Vec<_> = s.iter().map(|s| (s.field.to_string(), s.text.as_str())).collect();
+        assert_eq!(got, [("FULL".into(), "The Book"), ("DESC".into(), "Long text")]);
+        let edits = [(s[1].key(), "長い本文".to_owned())].into_iter().collect();
+        p.apply_strings(&defs, Encoding::UTF8, &edits).unwrap();
+        let back = Plugin::parse(&p.to_bytes().unwrap()).unwrap();
+        let s = back.extract_strings(&defs, Encoding::UTF8);
+        assert_eq!(s[1].text, "長い本文");
     }
 }

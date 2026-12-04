@@ -99,7 +99,7 @@ pub fn languages(path: &Path) -> Option<LanguagePair> {
     (known(&src) && known(&dst)).then_some((src, dst))
 }
 
-/// The game of `BDD_SkyrimSE_EN-JA.eet`; `None` for games xbolt has no mode for (Oblivion).
+/// The game of `BDD_SkyrimSE_EN-JA.eet`; `None` for games xbolt has no mode for (Fallout 3).
 pub fn game(path: &Path) -> Option<Game> {
     let stem = path.file_stem()?.to_str()?.to_ascii_lowercase();
     let name = stem.split('_').nth(1)?;
@@ -111,17 +111,18 @@ pub fn game(path: &Path) -> Option<Game> {
         "falloutnv" | "fnv" => Game::FalloutNV,
         "starfield" => Game::Starfield,
         "morrowind" | "tes3" => Game::Morrowind,
+        "oblivion" | "tes4" => Game::Oblivion,
         _ => return None,
     })
 }
 
-/// Whether the file is named for a game xbolt has no mode for (`BDD_Oblivion.eet`).
+/// Whether the file is named for a game xbolt has no mode for (`BDD_Fallout3.eet`).
 pub fn names_unsupported_game(path: &Path) -> bool {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    ["oblivion", "fallout3"].iter().any(|g| stem.contains(g))
+    ["fallout3"].iter().any(|g| stem.contains(g))
 }
 
 #[cfg(test)]
@@ -165,8 +166,9 @@ mod tests {
         assert_eq!(e[1].record, None);
         assert_eq!(languages(path), Some(("english".into(), "japanese".into())));
         assert_eq!(game(path), Some(Game::SkyrimSE));
-        assert_eq!(game(Path::new("BDD_Oblivion.eet")), None);
-        assert!(names_unsupported_game(Path::new("BDDOT_Oblivion_OnlyText.eet")));
+        assert_eq!(game(Path::new("BDD_Oblivion.eet")), Some(Game::Oblivion));
+        assert_eq!(game(Path::new("BDD_Fallout3.eet")), None);
+        assert!(names_unsupported_game(Path::new("BDDOT_Fallout3_OnlyText.eet")));
         assert!(parse(b"nope", path).is_err());
     }
 }

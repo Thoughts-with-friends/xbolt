@@ -54,10 +54,12 @@ pub enum Game {
     Starfield,
     /// Morrowind (`TES3` plugins, read by the original engine or OpenMW).
     Morrowind,
+    /// Oblivion (20-byte record headers).
+    Oblivion,
 }
 
 impl Game {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Skyrim,
         Self::SkyrimSE,
         Self::Fallout4,
@@ -65,6 +67,7 @@ impl Game {
         Self::FalloutNV,
         Self::Starfield,
         Self::Morrowind,
+        Self::Oblivion,
     ];
 
     /// The folder name xTranslator uses for the game.
@@ -77,6 +80,7 @@ impl Game {
             Self::FalloutNV => "FalloutNV",
             Self::Starfield => "Starfield",
             Self::Morrowind => "Morrowind",
+            Self::Oblivion => "Oblivion",
         }
     }
 
@@ -94,6 +98,7 @@ impl Game {
             Self::FalloutNV => "Fallout NV",
             Self::Starfield => "Starfield",
             Self::Morrowind => "Morrowind",
+            Self::Oblivion => "Oblivion",
         }
     }
 
@@ -103,6 +108,12 @@ impl Game {
         match self {
             // Japanese translations of Morrowind (for OpenMW) are UTF-8.
             Self::Skyrim | Self::FalloutNV | Self::Morrowind => Encoding::legacy(lang),
+            // The Japanese translations of Oblivion are in Shift-JIS.
+            Self::Oblivion if lang.eq_ignore_ascii_case("japanese") => Encoding {
+                primary: encoding_rs::SHIFT_JIS,
+                fallback: encoding_rs::SHIFT_JIS,
+            },
+            Self::Oblivion => Encoding::legacy(lang),
             Self::Fallout4 | Self::Fallout76 if lang.eq_ignore_ascii_case("english") => Encoding::legacy(lang),
             _ => Encoding::for_language(lang),
         }
@@ -141,7 +152,7 @@ impl Game {
             ],
             Self::Fallout76 => &["SeventySix"],
             // Not localized: no string tables.
-            Self::FalloutNV | Self::Morrowind => &[],
+            Self::FalloutNV | Self::Morrowind | Self::Oblivion => &[],
             Self::Starfield => &[
                 "Starfield",
                 "Constellation",

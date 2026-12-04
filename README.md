@@ -10,7 +10,7 @@ A translation tool for Bethesda game mods, in the spirit of xTranslator.
   - LLMs (OpenAI-compatible, Anthropic)
   - DeepL and Google
   - PLaMo 3 Translate, run locally (feature `plamo`; release builds for Windows)
-- Game modes: Skyrim LE/SE, Fallout 4/76/NV, Starfield, Morrowind
+- Game modes: Skyrim LE/SE, Fallout 4/76/NV, Starfield, Morrowind, Oblivion
 
 ## Build
 

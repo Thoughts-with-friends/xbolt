@@ -67,10 +67,32 @@ const SKYRIM: &[FieldDef] = &[
     def("DESC", None,                   StringList::DlStrings, false, FieldProc::None),
 ];
 
+/// Oblivion text fields (its plugins are never localized). `None`: any
+/// record. Books keep their text in `DESC`.
+#[rustfmt::skip]
+const OBLIVION: &[FieldDef] = &[
+    def("NAM1", Some(Sig::new("INFO")), StringList::Strings, false, FieldProc::None),
+    def("CNAM", Some(Sig::new("QUST")), StringList::Strings, false, FieldProc::None),
+    def("MNAM", Some(Sig::new("FACT")), StringList::Strings, false, FieldProc::None),
+    def("FNAM", Some(Sig::new("FACT")), StringList::Strings, false, FieldProc::None),
+    def("DATA", Some(Sig::new("GMST")), StringList::Strings, false, FieldProc::StringGameSetting),
+    def("ANAM", Some(Sig::new("SKIL")), StringList::Strings, false, FieldProc::None),
+    def("JNAM", Some(Sig::new("SKIL")), StringList::Strings, false, FieldProc::None),
+    def("ENAM", Some(Sig::new("SKIL")), StringList::Strings, false, FieldProc::None),
+    def("MNAM", Some(Sig::new("SKIL")), StringList::Strings, false, FieldProc::None),
+    def("FULL", None,                   StringList::Strings, false, FieldProc::None),
+    def("DESC", None,                   StringList::Strings, false, FieldProc::None),
+];
+
 impl FieldDefs {
     /// The definitions for Skyrim LE/SE/AE.
     pub const fn skyrim() -> Self {
         Self { defs: SKYRIM }
+    }
+
+    /// The definitions for Oblivion.
+    pub const fn oblivion() -> Self {
+        Self { defs: OBLIVION }
     }
 
     /// The definition of `field` in `record`, if it is text.
