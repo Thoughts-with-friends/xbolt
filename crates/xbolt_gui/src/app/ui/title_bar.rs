@@ -33,6 +33,14 @@ impl App {
                             ui.add_space(12.0);
                         }
                         ui.add(egui::Label::new(RichText::new("xbolt").strong().size(12.5)).selectable(false));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                                    .size(11.0)
+                                    .color(p.text3),
+                            )
+                            .selectable(false),
+                        );
                         let sub = self.docs.get(self.cur).map_or_else(
                             || {
                                 let g = self.s.game(self.s.game);

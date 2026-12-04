@@ -9,6 +9,7 @@ authors      = ["SARDONYX"]
 edition      = "2024"
 rust-version = "1.96"
 license      = "MIT OR Apache-2.0"
+repository   = "https://github.com/Thoughts-with-friends/xbolt"
 
 [workspace.dependencies]
 xbolt_bsa       = { path = "crates/xbolt_bsa" }

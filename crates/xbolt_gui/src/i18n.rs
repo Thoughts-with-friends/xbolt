@@ -222,6 +222,15 @@ keys! {
     BackupKeepHover => "Backups kept per file (0: all).",
     BackupMade => "Backup",
     Saved => "Saved",
+    About => "About",
+    AboutDescription => "A translation tool for Bethesda game mods.",
+    ReportIssue => "Report an issue",
+    Releases => "Releases",
+    LicenseLabel => "License",
+    Credits => "Credits",
+    CreditPlamo => "PLaMo 3 support adapted from plamo-translate-desktop by Hideyuki Tanaka (MIT)",
+    CreditFormats => "Reads the dictionaries of xTranslator and ESP-ESM Translator",
+    BuildInfo => "Build",
 }
 
 /// The loaded GUI translation.

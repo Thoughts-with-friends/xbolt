@@ -9,6 +9,7 @@
 //! └────────────────────────────────────────────────┘
 //! ```
 
+mod about;
 mod display;
 mod games;
 mod providers;
@@ -31,16 +32,18 @@ pub(crate) enum Tab {
     Games,
     Providers,
     Display,
+    About,
 }
 
 impl Tab {
-    const ALL: [Self; 3] = [Self::Games, Self::Providers, Self::Display];
+    const ALL: [Self; 4] = [Self::Games, Self::Providers, Self::Display, Self::About];
 
     const fn key(self) -> K {
         match self {
             Self::Games => K::Games,
             Self::Providers => K::Providers,
             Self::Display => K::Display,
+            Self::About => K::About,
         }
     }
 }
@@ -67,6 +70,7 @@ impl App {
                         Tab::Games => self.games_tab(ui),
                         Tab::Providers => self.providers_tab(ui),
                         Tab::Display => self.display_tab(ui),
+                        Tab::About => self.about_tab(ui),
                     });
             });
         if self.show_settings && !open {
