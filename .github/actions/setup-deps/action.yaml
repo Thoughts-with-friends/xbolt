@@ -38,7 +38,8 @@ runs:
           sudo apt-get install -y --no-install-recommends cmake clang libclang-dev
         fi
         if [[ "${{ inputs.features }}" == *vulkan* ]]; then
-          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc
+          # ggml-vulkan finds SPIR-V headers with `find_package(SPIRV-Headers)`.
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc spirv-headers
         fi
 
     - name: Install the Vulkan SDK (Windows/macOS)
@@ -49,6 +50,16 @@ runs:
         install_runtime: true
         cache: true
         stripdown: true
+
+    # The Visual Studio generator fails the install step of ggml-vulkan's
+    # shader generator (an ExternalProject); Ninja does not. The cmake crate
+    # passes the MSVC environment to it.
+    - name: Build llama.cpp with Ninja (Windows, Vulkan)
+      if: runner.os == 'Windows' && contains(inputs.features, 'vulkan')
+      shell: bash
+      run: |
+        command -v ninja || choco install ninja -y --no-progress
+        echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
 
     - name: Rust setup
       shell: bash

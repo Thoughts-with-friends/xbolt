@@ -64,6 +64,8 @@ pub(crate) fn apply_backdrop(window: &eframe::Frame, backdrop: Backdrop, p: &Pal
     }
     #[cfg(target_os = "macos")]
     {
+        // The material follows the system's appearance, not the palette.
+        let _ = p;
         let _ = window_vibrancy::clear_vibrancy(window);
         match backdrop {
             Backdrop::Blur | Backdrop::Mica => window_vibrancy::apply_vibrancy(
