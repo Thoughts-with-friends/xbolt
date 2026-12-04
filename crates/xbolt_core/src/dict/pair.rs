@@ -23,35 +23,48 @@ fn key(game: Game, e: &Entry) -> Option<(String, [u8; 4], [u8; 4], u16)> {
     Some((name, record.0, field.0, id.index))
 }
 
-/// The pairs of `source` and its translation `dest`: texts of the same
-/// record and field that differ (repeated pairs once).
-pub fn pair(source: &Document, dest: &Document) -> Vec<DictEntry> {
+/// Every text of `source` with its translation in `dest` (the text of the
+/// same record and field), where the entry is: what importing a translated
+/// plugin applies, by any [`super::import::ImportMode`].
+pub fn pairs_by_id(source: &Document, dest: &Document) -> Vec<DictEntry> {
     let translated: HashMap<_, &Entry> = dest
         .entries
         .iter()
         .filter_map(|e| Some((key(dest.game, e)?, e)))
         .collect();
-    let mut seen = std::collections::HashSet::new();
     source
         .entries
         .iter()
         .filter_map(|e| {
             let d = translated.get(&key(source.game, e)?)?;
-            let (s, t) = (e.source.as_str(), d.source.as_str());
-            if s.trim().is_empty() || t.trim().is_empty() || s == t || !seen.insert((s, t)) {
+            if d.source.trim().is_empty() {
                 return None;
             }
+            let id = e.id.unwrap_or_default();
             Some(DictEntry {
                 list: e.list as u8,
+                form_id: id.form_id,
                 record: e.record.map(|(r, _)| r.0),
                 field: e.record.map(|(_, f)| f.0),
+                string_id: id.string_id,
+                index: id.index,
                 edid: e.edid.clone(),
                 params: Params(Params::TRANSLATED),
-                source: s.to_owned(),
-                dest: t.to_owned(),
-                ..DictEntry::default()
+                source: e.source.clone(),
+                dest: d.source.clone(),
             })
         })
+        .collect()
+}
+
+/// The pairs of `source` and its translation `dest` for a dictionary: texts
+/// of the same record and field that differ, repeated pairs once.
+pub fn pair(source: &Document, dest: &Document) -> Vec<DictEntry> {
+    let mut seen = std::collections::HashSet::new();
+    pairs_by_id(source, dest)
+        .into_iter()
+        .filter(|p| !p.source.trim().is_empty() && p.source != p.dest)
+        .filter(|p| seen.insert((p.source.clone(), p.dest.clone())))
         .collect()
 }
 
@@ -96,6 +109,7 @@ pub fn parse_openmw(bytes: &[u8], path: &Path) -> Result<Vec<DictEntry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dict::import::{ImportMode, ImportOptions, import};
     use crate::esp::{
         Sig, Subrecord,
         tes3::{Tes3Plugin, Tes3Record},
@@ -145,6 +159,15 @@ mod tests {
             got,
             [("Nothing to report.", "特に何もない。"), ("Iron Sword", "鉄の剣")]
         );
+        // Imported by id: the translation lands where the text is.
+        let mut entries = en.entries.clone();
+        let opts = ImportOptions {
+            mode: ImportMode::Edid,
+            ..Default::default()
+        };
+        let r = import(&mut entries, &pairs_by_id(&en, &ja), opts);
+        assert_eq!(r.applied, 2);
+        assert_eq!(entries[1].dest, "鉄の剣");
         std::fs::remove_dir_all(&dir).ok();
     }
 

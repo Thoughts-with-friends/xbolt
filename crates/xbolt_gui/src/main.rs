@@ -5,6 +5,7 @@ mod app;
 mod fonts;
 mod glass;
 mod i18n;
+mod reveal;
 mod settings;
 
 const APP_TITLE: &str = concat!("xbolt v", env!("CARGO_PKG_VERSION"));

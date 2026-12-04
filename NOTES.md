@@ -48,7 +48,10 @@ commit `9aa38d6`).
   translates them with `<master>.cel`, `.top` and `.mrk` (`source<TAB>text`),
   which load as dictionaries. A translated copy of a master (a Japanese
   `Morrowind.esp`) pairs with the master by record id into a dictionary
-  (Settings › Games › "From a translated plugin"). Checked against
+  (Settings › Games › "From a translated plugin"), or is imported into the
+  open master ("Import translation", any mode: the pairs are made for the
+  open file, so by id, form id or source text alike; an `.sst` exported from
+  the translation cannot do this, having no ids). Checked against
   Morrowind.esm and a Japanese translation: 29k pairs, and the dictionary
   translates 99% of Morrowind.esm. Japanese translations for OpenMW are UTF-8.
   `FACT:RNAM` is a 32-byte buffer, so a longer translation is cut.

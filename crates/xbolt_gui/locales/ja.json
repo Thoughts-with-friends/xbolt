@@ -196,6 +196,7 @@
   "select_string": "文字列を選択してください",
   "settings": "設定",
   "show_files": "ファイル一覧",
+  "show_in_folder": "エクスプローラーで開く",
   "shown": "件表示",
   "sort": "並べ替え",
   "sort_id": "ファイル順",

@@ -38,19 +38,6 @@ fn folder_row(ui: &mut egui::Ui, value: &mut String, browse: &str, hint: &str) {
     });
 }
 
-/// Opens a folder in the file manager, creating it first.
-fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(program).arg(dir).spawn().map(drop)
-}
-
 impl App {
     pub(super) fn games_tab(&mut self, ui: &mut egui::Ui) {
         let mut reload = false;
@@ -76,7 +63,9 @@ impl App {
                 .add(Button::new(self.i18n.t(K::OpenFolder)).small().ghost())
                 .on_hover_text(game_dir(g).display().to_string())
                 .clicked()
-                && let Err(e) = open_folder(&game_dir(g))
+                && let Err(e) = std::fs::create_dir_all(game_dir(g))
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| crate::reveal::open_dir(&game_dir(g)))
             {
                 self.log(e.to_string());
             }

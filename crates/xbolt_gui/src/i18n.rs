@@ -259,6 +259,7 @@ keys! {
     PairPluginsHover => "Pairs the texts of a plugin (Morrowind.esm) with those of its translation (a Japanese Morrowind.esp), record by record, into a dictionary of this game.",
     PairSource => "The original plugin",
     PairDest => "Its translation",
+    ShowInFolder => "Show in folder",
 }
 
 /// The loaded GUI translation.

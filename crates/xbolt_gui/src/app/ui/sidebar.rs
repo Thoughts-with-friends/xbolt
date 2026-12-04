@@ -79,6 +79,11 @@ impl App {
                                         action = Some((i, a));
                                     }
                                 }
+                                if ui.button(self.i18n.t(K::ShowInFolder)).clicked()
+                                    && let Err(e) = crate::reveal::reveal_file(&d.path)
+                                {
+                                    self.log(e);
+                                }
                                 ui.separator();
                                 if ui.button(self.i18n.t(K::Close)).clicked() {
                                     close = Some(i);

@@ -279,7 +279,10 @@ impl App {
             return;
         }
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("xTranslator / ESP-ESM Translator", &["sst", "xml", "eet"])
+            .add_filter(
+                "xTranslator / ESP-ESM Translator / esp",
+                &["sst", "xml", "eet", "esp", "esm", "esl", "cel", "top", "mrk"],
+            )
             .pick_file()
         else {
             return;
@@ -297,11 +300,26 @@ impl App {
     /// Runs the import the dialog set up.
     pub(crate) fn import_translation(&mut self, d: ImportDialog) {
         self.s.import_mode = d.opts.mode;
+        let Some(doc) = self.docs.get(d.doc) else { return };
+        let is_plugin = d
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| ["esp", "esm", "esl"].iter().any(|x| e.eq_ignore_ascii_case(x)));
+        // A translated copy of the plugin: its texts where the plugin has them.
+        let pairs = if is_plugin {
+            let lang = self.s.game(doc.game).dest_lang;
+            xbolt_core::Document::open(&d.path, doc.game, &lang)
+                .map(|t| dict::pair::pairs_by_id(doc, &t))
+                .map_err(|e| e.to_string())
+        } else {
+            dict::read_file(&d.path).map(|(p, _)| p).map_err(|e| e.to_string())
+        };
         let Some(doc) = self.docs.get_mut(d.doc) else { return };
-        let pairs = match dict::read_file(&d.path) {
-            Ok((p, _)) => p,
+        let pairs = match pairs {
+            Ok(p) => p,
             Err(e) => {
-                self.notify(e.to_string());
+                self.notify(e);
                 return;
             }
         };
