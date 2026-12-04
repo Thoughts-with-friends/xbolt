@@ -1,0 +1,17 @@
+[package]
+name                   = "xbolt_esp"
+description            = "Reader and writer for Bethesda plugins (.esp/.esm/.esl) and localized string tables (.strings/.dlstrings/.ilstrings)."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+flate2.workspace      = true
+rayon.workspace       = true
+thiserror.workspace   = true
+
+[lints]
+workspace = true
