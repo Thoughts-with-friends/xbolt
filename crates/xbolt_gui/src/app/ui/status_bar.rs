@@ -133,6 +133,57 @@ impl App {
         }
     }
 
+    /// The encoding the next save writes; a click chooses another, when the
+    /// kind of file allows it (the hover says why not).
+    fn save_encoding_menu(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let Some(doc) = self.docs.get(self.cur) else { return };
+        let dest_lang = self.s.game(doc.game).dest_lang;
+        let auto = doc.auto_save_encoding(&dest_lang);
+        let chosen = doc.save_encoding;
+        let choices = doc.save_encodings();
+        let shown = chosen.map_or(auto.as_str(), |e| e.label());
+        let text = RichText::new(format!("{}: {shown}", self.i18n.t(K::SaveEncoding))).size(11.5);
+        let choices = match choices {
+            Ok(c) => c,
+            Err(why) => {
+                let reason = match why {
+                    xbolt_core::FixedEncoding::Mcm => K::FixedMcm,
+                    xbolt_core::FixedEncoding::Pex => K::FixedPex,
+                };
+                ui.add(egui::Label::new(text.color(p.text3)).selectable(false))
+                    .on_hover_text(self.i18n.t(reason));
+                return;
+            }
+        };
+        let r = ui
+            .add(
+                egui::Label::new(text.color(if chosen.is_some() { p.accent } else { p.text2 }))
+                    .selectable(false)
+                    .sense(egui::Sense::click()),
+            )
+            .on_hover_text(self.i18n.t(K::SaveEncodingHover));
+        let mut pick = None;
+        egui::Popup::menu(&r).gap(4.0).show(|ui| {
+            ui.set_min_width(220.0);
+            ui.label(RichText::new(self.i18n.t(K::SaveEncoding)).strong());
+            ui.separator();
+            if ui
+                .radio(chosen.is_none(), format!("{} ({auto})", self.i18n.t(K::Automatic)))
+                .clicked()
+            {
+                pick = Some(None);
+            }
+            for e in choices {
+                if ui.radio(chosen == Some(e), e.label()).clicked() {
+                    pick = Some(Some(e));
+                }
+            }
+        });
+        if let Some(c) = pick {
+            self.docs[self.cur].save_encoding = c;
+        }
+    }
+
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         let p = Palette::get(&self.ctx);
         egui::Panel::bottom("status_bar")
@@ -148,6 +199,8 @@ impl App {
                         ui.label(small(doc.kind.label().to_owned()));
                         widgets::vsep(ui, 12.0);
                         self.encoding_menu(ui, &p);
+                        widgets::vsep(ui, 12.0);
+                        self.save_encoding_menu(ui, &p);
                         widgets::vsep(ui, 12.0);
                         self.status_shares(ui, &p, counts);
                         widgets::vsep(ui, 12.0);

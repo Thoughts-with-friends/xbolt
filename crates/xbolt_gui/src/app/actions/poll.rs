@@ -55,8 +55,9 @@ impl App {
                         self.generation += 1;
                     }
                 }
-                Msg::Reopened(path, Ok(doc)) => {
+                Msg::Reopened(path, Ok(mut doc)) => {
                     if let Some(i) = self.docs.iter().position(|d| d.path == path) {
+                        doc.save_encoding = self.docs[i].save_encoding;
                         self.log(format!("{} — {} ({})", doc.name(), doc.encoding, doc.entries.len()));
                         self.docs[i] = doc;
                         self.selected = None;

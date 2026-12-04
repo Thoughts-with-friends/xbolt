@@ -56,6 +56,8 @@ enum Backend {
     },
     Psc {
         src: String,
+        /// The encoding it was read in.
+        encoding: TextEncoding,
         spans: Vec<Range<usize>>,
     },
     Pex {
@@ -66,6 +68,16 @@ enum Backend {
 
 /// What opening a file gives: its kind, strings and backend.
 type Opened = (DocKind, Vec<Entry>, Backend);
+
+/// Why a document is saved in one encoding only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FixedEncoding {
+    /// MCM translations: the game reads them as UTF-16LE only.
+    Mcm,
+    /// Compiled scripts: `papyrus_pex` writes their strings in Windows-1252,
+    /// and in UTF-8 where it has no character; no other encoding.
+    Pex,
+}
 
 /// A file being translated.
 pub struct Document {
@@ -80,6 +92,9 @@ pub struct Document {
     /// The encoding chosen by the user, used for reading and writing instead
     /// of the game's.
     pub forced_encoding: Option<&'static encoding_rs::Encoding>,
+    /// The encoding to save in, chosen by the user (one of
+    /// [`Self::save_encodings`]); `None`: [`Self::auto_save_encoding`].
+    pub save_encoding: Option<TextEncoding>,
     /// The line endings of the texts.
     pub newlines: text::Newlines,
     backend: Backend,
@@ -232,7 +247,15 @@ impl Document {
                     })
                     .collect();
                 let spans = found.into_iter().map(|s| s.span).collect();
-                (DocKind::Psc, entries, Backend::Psc { src, spans })
+                (
+                    DocKind::Psc,
+                    entries,
+                    Backend::Psc {
+                        src,
+                        spans,
+                        encoding: e,
+                    },
+                )
             }
             "pex" => {
                 let pex = papyrus_pex::PexFile::from_bytes(&bytes).map_err(|e| Error::Pex {
@@ -281,6 +304,7 @@ impl Document {
             game,
             encoding: label,
             forced_encoding: forced,
+            save_encoding: None,
             newlines,
             backend,
         })
@@ -388,18 +412,88 @@ impl Document {
         self.save_with(out, dest_lang, &Backup::Off)
     }
 
-    /// [`Self::save`], backing up each file it overwrites first.
-    ///
-    /// # Errors
-    /// When a backup or writing fails (nothing is written without its backup).
-    pub fn save_with(&self, out: &Path, dest_lang: &str, backup: &Backup) -> Result<SaveReport> {
-        let enc = self.forced_encoding.map_or_else(
+    /// The encoding of plugins and string tables when none is chosen: the one
+    /// they were read in when forced, else the game's for `dest_lang`.
+    fn plugin_encoding(&self, dest_lang: &str) -> Encoding {
+        self.forced_encoding.map_or_else(
             || self.game.encoding(dest_lang),
             |e| Encoding {
                 primary: e,
                 fallback: e,
             },
-        );
+        )
+    }
+
+    /// The encoding texts and Papyrus sources are written in: the one chosen,
+    /// else the one read (UTF-8 for Windows-1252 guessed, and for sources).
+    fn text_save_encoding(&self) -> TextEncoding {
+        if self.kind == DocKind::Text(TextKind::Mcm) {
+            return self.text_auto_encoding();
+        }
+        self.save_encoding.unwrap_or_else(|| self.text_auto_encoding())
+    }
+
+    /// [`Self::text_save_encoding`] when none is chosen.
+    fn text_auto_encoding(&self) -> TextEncoding {
+        match &self.backend {
+            // The game reads MCM translations as UTF-16 only.
+            _ if self.kind == DocKind::Text(TextKind::Mcm) => TextEncoding::Utf16Le,
+            Backend::Text { encoding, .. } | Backend::Psc { encoding, .. } if *encoding != TextEncoding::Ansi => {
+                *encoding
+            }
+            _ => TextEncoding::Utf8,
+        }
+    }
+
+    /// The encodings the document can be saved in, or why it can be saved in
+    /// one only.
+    ///
+    /// # Errors
+    /// When the encoding is fixed: see [`FixedEncoding`].
+    pub fn save_encodings(&self) -> std::result::Result<Vec<TextEncoding>, FixedEncoding> {
+        let code_pages = text::ENCODINGS
+            .iter()
+            .filter(|e| **e != encoding_rs::UTF_8 && **e != encoding_rs::UTF_16LE)
+            .map(|e| TextEncoding::CodePage(e));
+        match self.kind {
+            DocKind::Text(TextKind::Mcm) => Err(FixedEncoding::Mcm),
+            DocKind::Pex => Err(FixedEncoding::Pex),
+            DocKind::Plugin { .. } | DocKind::Strings => {
+                Ok(std::iter::once(TextEncoding::Utf8).chain(code_pages).collect())
+            }
+            DocKind::Text(_) | DocKind::Psc => Ok([
+                TextEncoding::Utf8,
+                TextEncoding::Utf8Bom,
+                TextEncoding::Utf16Le,
+                TextEncoding::Utf16Be,
+            ]
+            .into_iter()
+            .chain(code_pages)
+            .collect()),
+        }
+    }
+
+    /// The label of the encoding a save uses when none is chosen.
+    pub fn auto_save_encoding(&self, dest_lang: &str) -> String {
+        match self.kind {
+            DocKind::Plugin { .. } | DocKind::Strings => self.plugin_encoding(dest_lang).primary.name().to_owned(),
+            DocKind::Pex => "windows-1252 / UTF-8".to_owned(),
+            DocKind::Text(_) | DocKind::Psc => self.text_auto_encoding().label().to_owned(),
+        }
+    }
+
+    /// [`Self::save`], backing up each file it overwrites first.
+    ///
+    /// # Errors
+    /// When a backup or writing fails (nothing is written without its backup).
+    pub fn save_with(&self, out: &Path, dest_lang: &str, backup: &Backup) -> Result<SaveReport> {
+        let enc = match self.save_encoding.and_then(TextEncoding::code_page) {
+            Some(e) => Encoding {
+                primary: e,
+                fallback: e,
+            },
+            None => self.plugin_encoding(dest_lang),
+        };
         let mut report = SaveReport {
             translated: self.changed().count(),
             ..SaveReport::default()
@@ -464,23 +558,19 @@ impl Document {
                 )?;
                 report.written.push(out.to_owned());
             }
-            Backend::Text { lines, encoding } => {
+            Backend::Text { lines, .. } => {
                 let content = text::render(lines, self.entries.iter().map(|e| e.dest.as_str()));
-                let encoding = match self.kind {
-                    // The game reads MCM translations as UTF-16 only.
-                    DocKind::Text(TextKind::Mcm) => TextEncoding::Utf16Le,
-                    _ if *encoding == TextEncoding::Ansi => TextEncoding::Utf8,
-                    _ => *encoding,
-                };
+                let encoding = self.text_save_encoding();
                 put(&mut report, backup, out, &text::encode(&content, encoding))?;
                 report.written.push(out.to_owned());
             }
-            Backend::Psc { src, spans } => {
+            Backend::Psc { src, spans, .. } => {
                 let reps: Vec<_> = self
                     .changed()
                     .map(|(i, e)| (spans[i].clone(), e.dest.as_str()))
                     .collect();
-                put(&mut report, backup, out, papyrus::psc_render(src, &reps).as_bytes())?;
+                let bytes = text::encode(&papyrus::psc_render(src, &reps), self.text_save_encoding());
+                put(&mut report, backup, out, &bytes)?;
                 report.written.push(out.to_owned());
             }
             Backend::Pex { bytes, ids } => {

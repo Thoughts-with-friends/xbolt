@@ -6,6 +6,7 @@ use xbolt_core::{
     Document, Game,
     dict::{self, Dictionary},
     encoding_rs::Encoding,
+    text::TextEncoding,
 };
 
 use crate::{
@@ -50,13 +51,21 @@ impl App {
         if !self.s.restore_tabs || self.s.open_files.is_empty() {
             return;
         }
-        let files: Vec<(PathBuf, Game, String, Option<&'static Encoding>)> = self
+        type Tab = (PathBuf, Game, String, Option<&'static Encoding>, Option<TextEncoding>);
+        let files: Vec<Tab> = self
             .s
             .open_files
             .iter()
             .map(|f| {
                 let enc = f.encoding.as_deref().and_then(|e| Encoding::for_label(e.as_bytes()));
-                (PathBuf::from(&f.path), f.game, self.s.game(f.game).source_lang, enc)
+                let save = f.save_encoding.as_deref().and_then(TextEncoding::from_label);
+                (
+                    PathBuf::from(&f.path),
+                    f.game,
+                    self.s.game(f.game).source_lang,
+                    enc,
+                    save,
+                )
             })
             .collect();
         let current = self.s.current_file;
@@ -64,7 +73,11 @@ impl App {
             let docs = files
                 .into_iter()
                 .filter(|(p, ..)| p.is_file())
-                .map(|(p, game, lang, enc)| Document::open_with(&p, game, &lang, enc).map_err(|e| e.to_string()))
+                .map(|(p, game, lang, enc, save)| {
+                    let mut d = Document::open_with(&p, game, &lang, enc).map_err(|e| e.to_string())?;
+                    d.save_encoding = save;
+                    Ok(d)
+                })
                 .collect();
             Msg::Restored(docs, current)
         });
@@ -78,6 +91,7 @@ impl App {
                 path: d.path.display().to_string(),
                 game: d.game,
                 encoding: d.forced_encoding.map(|e| e.name().to_owned()),
+                save_encoding: d.save_encoding.map(|e| e.label().to_owned()),
             })
             .collect()
     }

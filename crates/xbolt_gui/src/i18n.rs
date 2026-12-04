@@ -256,6 +256,11 @@ keys! {
     AddReplacement => "+ Replacement",
     NotFound => "Not found",
     ExtraDictFiles => "Extra files",
+    SaveEncoding => "Saves in",
+    SaveEncodingHover => "The encoding the next save writes. Automatic: the game's for plugins and string tables, the one read for texts.",
+    Automatic => "Automatic",
+    FixedMcm => "MCM translations are always saved as UTF-16LE: the game reads no other encoding.",
+    FixedPex => "Compiled scripts (.pex) are saved with their strings in Windows-1252 (UTF-8 where it has no character): the .pex writer supports no other encoding.",
 }
 
 /// The loaded GUI translation.

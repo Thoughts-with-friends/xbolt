@@ -164,6 +164,11 @@ Building it needs CMake, a C++ compiler and libclang:
   - Text files are detected by BOM, then UTF-8, then the game's code page.
   - The encoding can be forced per file (status bar), and the forced encoding
     is also used to save.
+  - The save encoding can be chosen per file too (status bar, "Saves in"). By
+    default it is the game's for plugins and string tables, and the one read
+    for texts and Papyrus sources. Two kinds cannot change it, and the hover
+    says why: MCM `.txt` (below) and `.pex`, whose writer (`papyrus_pex`)
+    only writes Windows-1252 with UTF-8 for characters it lacks.
   - MCM `.txt` files are always written as UTF-16LE, the only encoding the game
     reads for them.
 - **Windows executable:** the icon and version information are embedded with

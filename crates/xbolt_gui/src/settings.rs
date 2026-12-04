@@ -320,6 +320,8 @@ pub(crate) struct OpenFile {
     pub game: Game,
     /// The encoding chosen for it (`Shift_JIS`), if not the game's.
     pub encoding: Option<String>,
+    /// The encoding chosen to save it in (`UTF-8 BOM`), if not the automatic one.
+    pub save_encoding: Option<String>,
 }
 
 /// All settings.

@@ -41,6 +41,25 @@ impl TextEncoding {
             Self::CodePage(e) => e.name(),
         }
     }
+
+    /// The encoding of a [`label`](Self::label).
+    pub fn from_label(label: &str) -> Option<Self> {
+        [Self::Utf16Le, Self::Utf16Be, Self::Utf8Bom, Self::Utf8]
+            .into_iter()
+            .find(|e| e.label().eq_ignore_ascii_case(label))
+            .or_else(|| encoding_rs::Encoding::for_label(label.as_bytes()).map(Self::CodePage))
+    }
+
+    /// The code page this is, for files that hold no BOM (plugins, string
+    /// tables): UTF-8 for UTF-8 with or without BOM; `None` for UTF-16.
+    pub fn code_page(self) -> Option<&'static encoding_rs::Encoding> {
+        match self {
+            Self::Utf8 | Self::Utf8Bom => Some(encoding_rs::UTF_8),
+            Self::Ansi => Some(encoding_rs::WINDOWS_1252),
+            Self::CodePage(e) => Some(e),
+            Self::Utf16Le | Self::Utf16Be => None,
+        }
+    }
 }
 
 /// The encodings a user may choose for a file: UTF-8, UTF-16 and the code
