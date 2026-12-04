@@ -179,21 +179,66 @@ impl App {
     /// Translates by exact matches in the current document, or in all (`all`),
     /// each with the dictionary of its mode.
     pub(crate) fn apply_dictionary(&mut self, all: bool) {
-        let overwrite = self.s.overwrite;
         let mut n = 0;
-        for (i, d) in self.docs.iter_mut().enumerate() {
-            if (all || i == self.cur)
-                && let Some(dict) = self.dicts.get(&d.game)
-            {
-                let adapt = Adapt {
-                    tags: dict.learn_tags(d.entries.iter().map(|e| (e.source.as_str(), e.record))),
-                    replace: self.s.game(d.game).replacements,
-                };
-                n += dict.apply(&mut d.entries, overwrite, &adapt);
+        for i in 0..self.docs.len() {
+            if all || i == self.cur {
+                n += self.apply_dictionary_to(i);
             }
         }
         self.generation += 1;
         self.notify(format!("{}: {n} {}", self.t(K::ApplyDictionary), self.t(K::Applied)));
+    }
+
+    /// Applies its mode's dictionary to document `i`: the strings translated.
+    fn apply_dictionary_to(&mut self, i: usize) -> usize {
+        let Some(d) = self.docs.get_mut(i) else { return 0 };
+        let Some(dict) = self.dicts.get(&d.game) else { return 0 };
+        let adapt = Adapt {
+            tags: dict.learn_tags(d.entries.iter().map(|e| (e.source.as_str(), e.record))),
+            replace: self.s.game(d.game).replacements,
+        };
+        dict.apply(&mut d.entries, self.s.overwrite, &adapt)
+    }
+
+    /// A file was just opened: applies the dictionary to it, now or when its
+    /// mode's dictionary is loaded (unless turned off).
+    pub(crate) fn auto_apply_dictionary(&mut self, path: PathBuf) {
+        if !self.s.auto_apply_dict {
+            return;
+        }
+        let Some(i) = self.docs.iter().position(|d| d.path == path) else {
+            return;
+        };
+        if self.dicts.get(&self.docs[i].game).is_some_and(|d| !d.is_empty()) {
+            self.auto_applied(i);
+        } else if !self.auto_apply.contains(&path) {
+            self.auto_apply.push(path);
+        }
+    }
+
+    /// The dictionary of `game` was loaded: applies it to the files waiting for it.
+    pub(crate) fn auto_apply_waiting(&mut self, game: Game) {
+        let waiting = std::mem::take(&mut self.auto_apply);
+        for path in waiting {
+            match self.docs.iter().position(|d| d.path == path) {
+                Some(i) if self.docs[i].game == game => self.auto_applied(i),
+                Some(_) => self.auto_apply.push(path),
+                None => {}
+            }
+        }
+    }
+
+    fn auto_applied(&mut self, i: usize) {
+        let n = self.apply_dictionary_to(i);
+        self.generation += 1;
+        if n > 0 {
+            let name = self.docs[i].name();
+            self.notify(format!(
+                "{}: {name} — {n} {}",
+                self.t(K::ApplyDictionary),
+                self.t(K::Applied)
+            ));
+        }
     }
 
     /// Translates untranslated strings from pairs differing in numbers only,

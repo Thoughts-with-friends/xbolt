@@ -14,6 +14,8 @@
   "apply_heuristic": "ヒューリスティック翻訳",
   "apply_heuristic_hover": "最も近い辞書ペアの訳で未翻訳の文字列を翻訳する（完全一致は翻訳済み、それ以外は「要確認」）。一致度も表示する。",
   "ascending": "昇順",
+  "auto_apply_dict": "ファイルを開いたら辞書を適用",
+  "auto_apply_dict_hover": "開いたファイルに、すぐ（辞書の読み込み中なら読み込み後に）そのモードの辞書を適用する。「辞書を適用」ボタンと同じ。",
   "auto_detect": "自動",
   "automatic": "自動",
   "backdrop": "背景効果",

@@ -263,6 +263,8 @@ keys! {
     FixedPex => "Compiled scripts (.pex) are saved with their strings in Windows-1252 (UTF-8 where it has no character): the .pex writer supports no other encoding.",
     McmOverwriteSource => "MCM: also overwrite the source-language file",
     McmOverwriteSourceHover => "Saving MyMod_english.txt writes MyMod_japanese.txt, which a game in Japanese reads; this also writes the translation over MyMod_english.txt (backed up first), for a game run in English.",
+    AutoApplyDict => "Apply the dictionary when a file is opened",
+    AutoApplyDictHover => "Applies the mode's dictionary to each file as soon as it is opened (or once the dictionary is loaded), like the Apply dictionary button.",
 }
 
 /// The loaded GUI translation.

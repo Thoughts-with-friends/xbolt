@@ -136,6 +136,9 @@ pub(crate) struct App {
     /// Dictionaries per game, loaded when a file of the game is first shown.
     dicts: std::collections::BTreeMap<Game, Arc<Dictionary>>,
     loaded_games: std::collections::HashSet<Game>,
+    /// Files opened before their mode's dictionary was loaded: it is applied
+    /// to them when it is ([`Settings::auto_apply_dict`](crate::settings::Settings)).
+    auto_apply: Vec<PathBuf>,
     glossary: Option<((Game, u64), Arc<Glossary>)>,
     dict_generation: u64,
     job: Option<Job>,
@@ -210,6 +213,7 @@ impl App {
             cur: 0,
             dicts: std::collections::BTreeMap::new(),
             loaded_games: std::collections::HashSet::new(),
+            auto_apply: Vec::new(),
             glossary: None,
             dict_generation: 0,
             job: None,

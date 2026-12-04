@@ -27,10 +27,12 @@ impl App {
                     self.log(format!("{} — {} ({})", doc.name(), doc.entries.len(), doc.kind.label()));
                     self.s.add_recent(&doc.path);
                     self.ensure_dict(doc.game);
+                    let path = doc.path.clone();
                     self.docs.push(doc);
                     self.cur = self.docs.len() - 1;
                     self.selected = None;
                     self.generation += 1;
+                    self.auto_apply_dictionary(path);
                 }
                 Msg::Opened(Err(e)) | Msg::Saved(Err(e)) | Msg::Reopened(_, Err(e)) => self.log(e),
                 Msg::Restored(docs, current) => {
@@ -49,10 +51,14 @@ impl App {
                     let n = restored.len();
                     if n > 0 && self.job.is_none() && self.heuristic.is_none() {
                         let had = !self.docs.is_empty();
+                        let paths: Vec<PathBuf> = restored.iter().map(|d| d.path.clone()).collect();
                         self.docs.splice(0..0, restored);
                         self.cur = if had { n } else { current.min(n - 1) };
                         self.selected = None;
                         self.generation += 1;
+                        for p in paths {
+                            self.auto_apply_dictionary(p);
+                        }
                     }
                 }
                 Msg::Reopened(path, Ok(mut doc)) => {
@@ -63,6 +69,7 @@ impl App {
                         self.selected = None;
                         self.suggestions = None;
                         self.generation += 1;
+                        self.auto_apply_dictionary(path);
                     }
                 }
                 Msg::DictLoaded { game, dict, errors } => {
@@ -77,6 +84,7 @@ impl App {
                     // Build the search indexes now rather than at the first suggestion.
                     let d = d.clone();
                     rayon::spawn(move || d.warm());
+                    self.auto_apply_waiting(game);
                     self.log(format!(
                         "{} [{game}]: +{n} {} ({files} files)",
                         self.t(K::Dictionary),

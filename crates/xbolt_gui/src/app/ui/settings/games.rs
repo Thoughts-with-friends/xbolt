@@ -197,6 +197,8 @@ impl App {
             &mut self.s.only_matching_dicts,
             i18n.t(K::OnlyMatchingLanguages),
         ));
+        ui.add(Switch::new(&mut self.s.auto_apply_dict, i18n.t(K::AutoApplyDict)))
+            .on_hover_text(i18n.t(K::AutoApplyDictHover));
         ui.add(Switch::new(&mut self.s.overwrite, i18n.t(K::Overwrite)));
         ui.horizontal(|ui| {
             ui.label(i18n.t(K::HeuristicMin));

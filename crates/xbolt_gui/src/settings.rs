@@ -338,6 +338,8 @@ pub(crate) struct Settings {
     pub glossary_terms: usize,
     pub only_matching_dicts: bool,
     pub overwrite: bool,
+    /// Apply the dictionary to a file as soon as it is opened.
+    pub auto_apply_dict: bool,
     /// The log window (eframe remembers only the main window).
     pub log_window: WindowGeometry,
     pub show_log: bool,
@@ -380,6 +382,7 @@ impl Default for Settings {
             glossary_terms: 30,
             only_matching_dicts: true,
             overwrite: false,
+            auto_apply_dict: true,
             log_window: WindowGeometry::default(),
             show_log: false,
             local: LocalModelSettings::default(),
