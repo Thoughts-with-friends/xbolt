@@ -34,6 +34,8 @@ pub(crate) enum HeuristicEvent {
         doc: usize,
         found: Vec<(usize, String)>,
         checked: usize,
+        /// Entries of these with an exact dictionary match (left to "Apply dictionary").
+        exact: usize,
     },
     Finished {
         cancelled: bool,
@@ -48,6 +50,7 @@ pub(crate) struct HeuristicJob {
     pub done: usize,
     pub total: usize,
     pub applied: usize,
+    pub exact: usize,
 }
 
 /// A dictionary suggestion for the inspector.
@@ -163,7 +166,7 @@ impl App {
             }
         }
         self.generation += 1;
-        self.log(format!("{}: {n}", self.t(K::ApplyDictionary)));
+        self.notify(format!("{}: {n} {}", self.t(K::ApplyDictionary), self.t(K::Applied)));
     }
 
     /// Translates untranslated strings from pairs differing in numbers only,
@@ -174,23 +177,36 @@ impl App {
         }
         // The work: per document, its dictionary and the open untranslated entries.
         let mut work = Vec::new();
+        let mut no_dict = false;
         for (i, d) in self.docs.iter().enumerate() {
-            if (all || i == self.cur)
-                && let Some(dict) = self.dicts.get(&d.game)
-            {
-                let todo: Vec<(usize, String, Option<_>)> = d
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, e)| e.is_open() && e.status == Status::Untranslated && !e.source.trim().is_empty())
-                    .map(|(k, e)| (k, e.source.clone(), e.record))
-                    .collect();
-                if !todo.is_empty() {
-                    work.push((i, dict.clone(), todo));
-                }
+            if !(all || i == self.cur) {
+                continue;
+            }
+            let Some(dict) = self.dicts.get(&d.game).filter(|d| !d.is_empty()) else {
+                no_dict = true;
+                continue;
+            };
+            let todo: Vec<(usize, String, Option<_>)> = d
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.is_open() && e.status == Status::Untranslated && !e.source.trim().is_empty())
+                .map(|(k, e)| (k, e.source.clone(), e.record))
+                .collect();
+            if !todo.is_empty() {
+                work.push((i, dict.clone(), todo));
             }
         }
-        let total = work.iter().map(|w| w.2.len()).sum();
+        let total: usize = work.iter().map(|w| w.2.len()).sum();
+        if total == 0 {
+            let k = if no_dict {
+                K::NoDictionaryLoaded
+            } else {
+                K::NothingUntranslated
+            };
+            self.notify(format!("{}: {}", self.t(K::ApplyHeuristic), self.t(k)));
+            return;
+        }
         let (tx, rx) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         self.heuristic = Some(HeuristicJob {
@@ -199,6 +215,7 @@ impl App {
             done: 0,
             total,
             applied: 0,
+            exact: 0,
         });
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
@@ -212,6 +229,10 @@ impl App {
                         send(HeuristicEvent::Finished { cancelled: true });
                         return;
                     }
+                    let exact = chunk
+                        .par_iter()
+                        .filter(|(_, src, record)| dict.lookup(src, *record).is_some())
+                        .count();
                     let found = chunk
                         .par_iter()
                         .filter_map(|(k, src, record)| dict.heuristic_translation(src, *record).map(|t| (*k, t)))
@@ -220,6 +241,7 @@ impl App {
                         doc,
                         found,
                         checked: chunk.len(),
+                        exact,
                     });
                 }
             }
@@ -239,8 +261,14 @@ impl App {
         let mut finished = None;
         while let Ok(ev) = h.rx.try_recv() {
             match ev {
-                HeuristicEvent::Found { doc, found, checked } => {
+                HeuristicEvent::Found {
+                    doc,
+                    found,
+                    checked,
+                    exact,
+                } => {
                     h.done += checked;
+                    h.exact += exact;
                     if let Some(d) = self.docs.get_mut(doc) {
                         for (k, text) in found {
                             if let Some(e) = d.entries.get_mut(k)
@@ -261,13 +289,19 @@ impl App {
             && let Some(h) = self.heuristic.take()
         {
             let label = if cancelled { self.t(K::Cancel) } else { self.t(K::Done) };
-            self.log(format!(
-                "{} — {label}: {} ({}/{})",
+            let mut msg = format!(
+                "{} — {label}: {} {} ({}/{} {})",
                 self.t(K::ApplyHeuristic),
                 h.applied,
+                self.t(K::Applied),
                 h.done,
-                h.total
-            ));
+                h.total,
+                self.t(K::Checked)
+            );
+            if h.exact > 0 {
+                msg += &format!("\n{} {}", h.exact, self.t(K::ExactMatchesHint));
+            }
+            self.notify(msg);
         }
     }
 

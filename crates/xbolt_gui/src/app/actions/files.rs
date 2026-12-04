@@ -120,8 +120,13 @@ impl App {
             }
         }
         // Saving reads the whole document: do it here (it is fast) to avoid cloning it.
-        let r = doc.save(&out, &dest).map(|r| r.written).map_err(|e| e.to_string());
-        let _ = self.tx.send(Msg::Saved(r));
+        let r = doc.save_with(&out, &dest, &self.s.backup).map_err(|e| e.to_string());
+        if let Ok(r) = &r {
+            for b in &r.backups {
+                self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
+            }
+        }
+        let _ = self.tx.send(Msg::Saved(r.map(|r| r.written)));
         self.busy += 1;
     }
 

@@ -340,6 +340,8 @@ pub(crate) struct Settings {
     /// Reopen the tabs of the last session.
     pub restore_tabs: bool,
     pub sort: TableSort,
+    /// What a save keeps of the files it overwrites.
+    pub backup: xbolt_core::Backup,
     /// Before modes, these were shared by all games: read once into the mode's settings.
     #[serde(skip_serializing)]
     source_lang: Option<String>,
@@ -369,6 +371,7 @@ impl Default for Settings {
             current_file: 0,
             restore_tabs: true,
             sort: TableSort::default(),
+            backup: xbolt_core::Backup::default(),
             source_lang: None,
             dest_lang: None,
             dict_dirs: None,

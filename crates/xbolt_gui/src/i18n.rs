@@ -207,6 +207,21 @@ keys! {
     AutoDetect => "Automatic",
     LineEndings => "Line endings",
     ShowFiles => "Files",
+    Applied => "applied",
+    Checked => "checked",
+    ExactMatchesHint => "match dictionary pairs exactly: “Apply dictionary” translates them",
+    NoDictionaryLoaded => "No dictionary is loaded for this mode",
+    NothingUntranslated => "No untranslated strings",
+    BackupTitle => "Backup before saving",
+    BackupOff => "Off",
+    BackupBeside => "Beside the file",
+    BackupFolder => "In a folder",
+    BackupBesideHover => "Before the first save, copies the file to file.esp.bak beside it. Later saves keep that copy, so it stays the original.",
+    BackupFolderHover => "Before every save, copies the file to the folder as file.esp.<time>.bak.",
+    BackupKeep => "Keep",
+    BackupKeepHover => "Backups kept per file (0: all).",
+    BackupMade => "Backup",
+    Saved => "Saved",
 }
 
 /// The loaded GUI translation.

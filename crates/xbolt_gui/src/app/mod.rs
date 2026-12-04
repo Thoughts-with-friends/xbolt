@@ -153,6 +153,8 @@ pub(crate) struct App {
     scroll_to: Option<usize>,
 
     log: Log,
+    /// A short notice shown over the window: (text, when shown).
+    toast: Option<(String, f64)>,
     show_log: Arc<AtomicBool>,
     log_window: Arc<RwLock<WindowGeometry>>,
     show_settings: bool,
@@ -218,6 +220,7 @@ impl App {
             anchor: None,
             scroll_to: None,
             log: Log::default(),
+            toast: None,
             show_log,
             log_window,
             show_settings: false,
@@ -258,6 +261,14 @@ impl App {
 
     fn log(&self, msg: impl Into<String>) {
         self.log.push(msg.into());
+    }
+
+    /// Logs `msg` and shows it as a notice for a few seconds: for the outcome
+    /// of an action the user waits for.
+    fn notify(&mut self, msg: impl Into<String>) {
+        let msg = msg.into();
+        self.log(msg.clone());
+        self.toast = Some((msg, self.ctx.input(|i| i.time)));
     }
 
     /// Runs `f` on a worker thread and sends its result.

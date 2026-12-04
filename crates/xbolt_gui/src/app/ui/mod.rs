@@ -29,5 +29,51 @@ impl App {
         self.theme_editor_window();
         self.log_window();
         self.local_model_window();
+        self.toast();
+    }
+
+    /// The notice of [`App::notify`], bottom right above the status bar; it
+    /// fades out after a few seconds or on a click.
+    fn toast(&mut self) {
+        const SHOWN: f64 = 6.0;
+        const FADE: f64 = 0.4;
+        let Some((text, since)) = &self.toast else { return };
+        let now = self.ctx.input(|i| i.time);
+        let age = now - since;
+        if age > SHOWN {
+            self.toast = None;
+            return;
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "an opacity")]
+        let opacity = ((SHOWN - age) / FADE).min(1.0) as f32;
+        let p = crate::glass::Palette::get(&self.ctx);
+        let text = text.clone();
+        let r = egui::Area::new(egui::Id::unique("xbolt_toast"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -40.0])
+            .interactable(true)
+            .show(&self.ctx, |ui| {
+                ui.set_opacity(opacity);
+                egui::Frame::new()
+                    .fill(p.sheet)
+                    .stroke(egui::Stroke::new(1.0, p.glass_border))
+                    .corner_radius(10)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .shadow(egui::Shadow {
+                        offset: [0, 6],
+                        blur: 18,
+                        spread: 0,
+                        color: p.shadow,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_max_width(420.0);
+                        ui.add(egui::Label::new(egui::RichText::new(text).color(p.text)).selectable(false));
+                    })
+            })
+            .response;
+        if r.interact(egui::Sense::click()).clicked() {
+            self.toast = None;
+        }
+        self.ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
 }

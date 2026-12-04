@@ -91,9 +91,8 @@ impl App {
                     self.reload_dict(game);
                 }
                 Msg::Saved(Ok(paths)) => {
-                    for p in paths {
-                        self.log(format!("{}: {}", self.t(K::Save), p.display()));
-                    }
+                    let list: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+                    self.notify(format!("{}: {}", self.t(K::Saved), list.join("\n")));
                 }
                 Msg::Models(i, Ok(m)) => {
                     self.log(format!("{}: {}", self.t(K::ListModels), m.len()));

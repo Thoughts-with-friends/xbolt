@@ -177,6 +177,10 @@ impl App {
         ui.add(Switch::new(&mut self.s.overwrite, i18n.t(K::Overwrite)));
         widgets::section_separator(ui);
 
+        widgets::section_title(ui, i18n.t(K::BackupTitle));
+        backup_ui(ui, &mut self.s.backup, i18n);
+        widgets::section_separator(ui);
+
         widgets::section_title(ui, i18n.t(K::GlossaryTitle));
         ui.horizontal(|ui| {
             ui.add(Switch::new(&mut self.s.use_glossary, i18n.t(K::Glossary)));
@@ -198,5 +202,56 @@ impl App {
         if import {
             self.import_xtranslator_dialog();
         }
+    }
+}
+
+/// The backup a save makes (xTranslator's "Backup esp/esm").
+fn backup_ui(ui: &mut egui::Ui, backup: &mut xbolt_core::Backup, i18n: &crate::i18n::I18n) {
+    use xbolt_core::Backup;
+    let mut mode = match backup {
+        Backup::Off => 0,
+        Backup::Beside => 1,
+        Backup::Folder { .. } => 2,
+    };
+    let labels = [i18n.t(K::BackupOff), i18n.t(K::BackupBeside), i18n.t(K::BackupFolder)];
+    let r = widgets::segmented(ui, "backup_mode", &mut mode, &labels, false);
+    let hover = match mode {
+        1 => i18n.t(K::BackupBesideHover),
+        2 => i18n.t(K::BackupFolderHover),
+        _ => "",
+    };
+    if !hover.is_empty() {
+        r.on_hover_text(hover);
+    }
+    match (mode, &*backup) {
+        (0, Backup::Off) | (1, Backup::Beside) | (2, Backup::Folder { .. }) => {}
+        (0, _) => *backup = Backup::Off,
+        (1, _) => *backup = Backup::Beside,
+        _ => {
+            *backup = Backup::Folder {
+                dir: std::path::PathBuf::new(),
+                keep: 10,
+            };
+        }
+    }
+    if let Backup::Folder { dir, keep } = backup {
+        ui.horizontal(|ui| {
+            let shown = if dir.as_os_str().is_empty() {
+                "—".to_owned()
+            } else {
+                dir.display().to_string()
+            };
+            ui.add(egui::Label::new(shown).truncate());
+            if ui.add(Button::new(i18n.t(K::Browse)).small()).clicked()
+                && let Some(d) = rfd::FileDialog::new().pick_folder()
+            {
+                *dir = d;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(i18n.t(K::BackupKeep));
+            ui.add(egui::DragValue::new(keep).range(0..=1000))
+                .on_hover_text(i18n.t(K::BackupKeepHover));
+        });
     }
 }
