@@ -95,6 +95,9 @@ pub struct Dictionary {
     /// Source without tags and whitespace ([`markup::plain_key`]) → entries
     /// with tags, built on first use.
     markup: std::sync::OnceLock<HashMap<String, Vec<u32>>>,
+    /// Entries sorted by source, built on first use: texts cut short with
+    /// `...` are found by their start.
+    sorted: std::sync::OnceLock<Vec<u32>>,
     pub files: Vec<DictFile>,
 }
 
@@ -255,6 +258,7 @@ impl Dictionary {
         self.words = std::sync::OnceLock::new();
         self.numbers = std::sync::OnceLock::new();
         self.markup = std::sync::OnceLock::new();
+        self.sorted = std::sync::OnceLock::new();
         for e in entries {
             #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
             let i = self.entries.len() as u32;
@@ -337,9 +341,44 @@ impl Dictionary {
         markup::TagMap::learn(pairs)
     }
 
+    /// The translation of a text cut short with `...` (quest objectives made
+    /// from journal entries, say): that of the one text it starts, if all
+    /// pairs starting so agree.
+    pub fn lookup_truncated(&self, source: &str) -> Option<&DictEntry> {
+        /// Shorter starts match too many texts.
+        const MIN: usize = 12;
+        let stem = source.trim_end().strip_suffix("...")?.trim_end();
+        if stem.chars().count() < MIN {
+            return None;
+        }
+        let sorted = self.sorted.get_or_init(|| {
+            let mut v: Vec<u32> = (0..self.entries.len())
+                .filter(|&i| !self.entries[i].source.is_empty())
+                .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
+                .collect();
+            v.sort_by(|a, b| self.entries[*a as usize].source.cmp(&self.entries[*b as usize].source));
+            v
+        });
+        let start = sorted.partition_point(|&i| self.entries[i as usize].source.as_str() < stem);
+        let mut found: Option<&DictEntry> = None;
+        for &i in &sorted[start..] {
+            let e = &self.entries[i as usize];
+            if !e.source.starts_with(stem) {
+                break;
+            }
+            match found {
+                Some(f) if f.dest != e.dest => return None,
+                Some(_) => {}
+                None => found = Some(e),
+            }
+        }
+        found
+    }
+
     /// The translation of `source` from an exact match, or else from a pair
     /// with the same words in other markup (then with the document's tags),
-    /// fitted by `adapt`; and whether it came by markup.
+    /// or of the text it is cut from; fitted by `adapt`; and whether it is to
+    /// review (markup or cut).
     pub fn translation(
         &self,
         source: &str,
@@ -358,8 +397,11 @@ impl Dictionary {
                 false,
             ));
         }
-        let d = self.lookup_markup(source, record)?;
-        Some((adapt.text(&d.dest, source, true), Status::Partial, true))
+        if let Some(d) = self.lookup_markup(source, record) {
+            return Some((adapt.text(&d.dest, source, true), Status::Partial, true));
+        }
+        let d = self.lookup_truncated(source)?;
+        Some((adapt.text(&d.dest, source, false), Status::Partial, true))
     }
 
     /// Translates open, untranslated entries (all open entries when `overwrite`)
@@ -512,6 +554,39 @@ impl Glossary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_cut_short_takes_the_translation_of_its_whole() {
+        let mut d = Dictionary::new();
+        let e = |s: &str, t: &str| DictEntry {
+            source: s.into(),
+            dest: t.into(),
+            ..DictEntry::default()
+        };
+        d.extend([
+            e(
+                "I found Mehra Milo in the back of the library.",
+                "図書館の奥でメーラ・ミロを見つけた。",
+            ),
+            e(
+                "Mehra Milo says copies of the book are rare.",
+                "本の写しは珍しいとメーラ・ミロは言う。",
+            ),
+            e(
+                "Mehra Milo says copies of the scroll are rare.",
+                "巻物の写しは珍しいとメーラ・ミロは言う。",
+            ),
+        ]);
+        let t = d.translation("I found Mehra Milo in the...", None, &markup::Adapt::default());
+        assert_eq!(
+            t,
+            Some(("図書館の奥でメーラ・ミロを見つけた。".into(), Status::Partial, true))
+        );
+        // Two texts start so: none is taken.
+        assert!(d.lookup_truncated("Mehra Milo says copies of the...").is_none());
+        // Too short a start.
+        assert!(d.lookup_truncated("I found...").is_none());
+    }
 
     fn dict() -> Dictionary {
         let mut d = Dictionary::new();
