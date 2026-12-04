@@ -1,0 +1,218 @@
+//! Per-frame work: results of background tasks, dropped files, the table's rows.
+
+use std::{path::PathBuf, sync::Arc};
+
+use rayon::prelude::*;
+use xbolt_core::Status;
+use xbolt_translate::Event;
+
+use crate::{
+    app::{App, Msg, ViewKey},
+    i18n::K,
+    settings::SortKey,
+};
+
+impl App {
+    pub(crate) fn poll(&mut self) {
+        while let Ok(msg) = self.rx.try_recv() {
+            self.busy = self.busy.saturating_sub(1);
+            match msg {
+                Msg::Opened(Ok(doc)) => {
+                    // Opened twice: show the tab it already has.
+                    if let Some(i) = self.docs.iter().position(|d| d.path == doc.path) {
+                        self.cur = i;
+                        self.selected = None;
+                        continue;
+                    }
+                    self.log(format!("{} — {} ({})", doc.name(), doc.entries.len(), doc.kind.label()));
+                    self.s.add_recent(&doc.path);
+                    self.ensure_dict(doc.game);
+                    self.docs.push(doc);
+                    self.cur = self.docs.len() - 1;
+                    self.selected = None;
+                    self.generation += 1;
+                }
+                Msg::Opened(Err(e)) | Msg::Saved(Err(e)) | Msg::Reopened(_, Err(e)) => self.log(e),
+                Msg::Restored(docs, current) => {
+                    // Files opened meanwhile (command line) stay after the restored ones.
+                    let mut restored = Vec::new();
+                    for d in docs {
+                        match d {
+                            Ok(d) if self.docs.iter().any(|x| x.path == d.path) => {}
+                            Ok(d) => {
+                                self.ensure_dict(d.game);
+                                restored.push(d);
+                            }
+                            Err(e) => self.log(e),
+                        }
+                    }
+                    let n = restored.len();
+                    if n > 0 && self.job.is_none() && self.heuristic.is_none() {
+                        let had = !self.docs.is_empty();
+                        self.docs.splice(0..0, restored);
+                        self.cur = if had { n } else { current.min(n - 1) };
+                        self.selected = None;
+                        self.generation += 1;
+                    }
+                }
+                Msg::Reopened(path, Ok(doc)) => {
+                    if let Some(i) = self.docs.iter().position(|d| d.path == path) {
+                        self.log(format!("{} — {} ({})", doc.name(), doc.encoding, doc.entries.len()));
+                        self.docs[i] = doc;
+                        self.selected = None;
+                        self.suggestions = None;
+                        self.generation += 1;
+                    }
+                }
+                Msg::DictLoaded { game, dict, errors } => {
+                    for e in errors {
+                        self.log(e);
+                    }
+                    let files = dict.files.len();
+                    let n = dict.len();
+                    let d = self.dicts.entry(game).or_default();
+                    Arc::make_mut(d).merge(dict);
+                    self.dict_generation += 1;
+                    // Build the search indexes now rather than at the first suggestion.
+                    let d = d.clone();
+                    rayon::spawn(move || d.warm());
+                    self.log(format!(
+                        "{} [{game}]: +{n} {} ({files} files)",
+                        self.t(K::Dictionary),
+                        self.t(K::DictionaryEntries)
+                    ));
+                }
+                Msg::Imported(r) => self.imported(r),
+                Msg::VocabularyBuilt { game, lines } => {
+                    self.vocab_building = false;
+                    for l in lines {
+                        self.log(l);
+                    }
+                    self.reload_dict(game);
+                }
+                Msg::Saved(Ok(paths)) => {
+                    for p in paths {
+                        self.log(format!("{}: {}", self.t(K::Save), p.display()));
+                    }
+                }
+                Msg::Models(i, Ok(m)) => {
+                    self.log(format!("{}: {}", self.t(K::ListModels), m.len()));
+                    self.models.insert(i, m);
+                }
+                Msg::Models(_, Err(e)) => self.log(e),
+                Msg::Suggestions(key, s) => {
+                    if self.suggestions_pending == Some(key) {
+                        self.suggestions_pending = None;
+                    }
+                    self.suggestions = Some((key, Arc::new(s)));
+                }
+                Msg::HfFiles(r) => self.local.files_listed(r, &self.log),
+                Msg::ServerInstalled(r) => {
+                    self.local.installing = false;
+                    match r {
+                        Ok(Some(p)) => {
+                            self.log(format!("llama-server: {}", p.display()));
+                            self.s.local.server_path = p.display().to_string();
+                        }
+                        Ok(None) => self.log("installed, but llama-server was not found: set its path"),
+                        Err(e) => self.log(e),
+                    }
+                }
+            }
+        }
+        self.poll_local();
+        self.poll_heuristic();
+
+        let mut finished = None;
+        if let Some(job) = &mut self.job {
+            while let Ok(ev) = job.rx.try_recv() {
+                match ev {
+                    Event::Translated { id, text } => {
+                        if let Some(e) = self.docs.get_mut(job.doc).and_then(|d| d.entries.get_mut(id))
+                            && e.is_open()
+                        {
+                            e.set_translation(text, Status::Machine);
+                        }
+                        self.generation += 1;
+                    }
+                    Event::Failed { id, error } => {
+                        job.failed += 1;
+                        self.log.push(format!("#{id}: {error}"));
+                    }
+                    Event::Progress { done, total } => {
+                        job.done = done;
+                        job.total = total;
+                    }
+                    Event::Log(l) => self.log.push(l),
+                    Event::Finished { cancelled } => finished = Some(cancelled),
+                }
+            }
+        }
+        if let Some(cancelled) = finished
+            && let Some(j) = self.job.take()
+        {
+            let label = if cancelled { self.t(K::Cancel) } else { self.t(K::Done) };
+            self.log(format!("{label}: {}/{} ({} failed)", j.done, j.total, j.failed));
+        }
+
+        let dropped: Vec<PathBuf> = self.ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
+        if !dropped.is_empty() {
+            self.open_paths(dropped);
+        }
+    }
+
+    /// Recomputes the table's rows when the filter or the entries changed.
+    pub(crate) fn refresh_view(&mut self) {
+        let key = ViewKey {
+            doc: self.cur,
+            filter: self.filter.clone(),
+            status: self.status_filter,
+            only_translatable: self.only_translatable,
+            sort: self.s.sort,
+            generation: self.generation,
+        };
+        if self.view_key.as_ref() == Some(&key) {
+            return;
+        }
+        let Some(doc) = self.docs.get(self.cur) else {
+            self.view.clear();
+            self.view_key = Some(key);
+            return;
+        };
+        let needle = self.filter.to_lowercase();
+        self.view = doc
+            .entries
+            .par_iter()
+            .enumerate()
+            .filter(|(_, e)| {
+                self.status_filter.is_none_or(|s| e.status == s)
+                    && (!self.only_translatable || e.translatable)
+                    && (needle.is_empty()
+                        || e.source.to_lowercase().contains(&needle)
+                        || e.dest.to_lowercase().contains(&needle)
+                        || e.context.to_lowercase().contains(&needle)
+                        || e.edid.as_deref().is_some_and(|x| x.to_lowercase().contains(&needle)))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let e = &doc.entries;
+        match self.s.sort.key {
+            SortKey::Id => {}
+            SortKey::Context => self.view.par_sort_by_cached_key(|&i| e[i].context.to_lowercase()),
+            SortKey::Source => self.view.par_sort_by_cached_key(|&i| e[i].source.to_lowercase()),
+            SortKey::Dest => self.view.par_sort_by_cached_key(|&i| e[i].dest.to_lowercase()),
+            SortKey::Length => self.view.par_sort_by_key(|&i| e[i].source.len()),
+        }
+        if self.s.sort.desc {
+            self.view.reverse();
+        }
+        self.view_key = Some(key);
+    }
+}

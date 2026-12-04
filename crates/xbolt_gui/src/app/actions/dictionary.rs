@@ -1,0 +1,330 @@
+//! Dictionaries: importing, exact and heuristic matches.
+
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, channel},
+    },
+};
+
+use rayon::prelude::*;
+use xbolt_core::{
+    Game, Status,
+    dict::{Dictionary, Glossary},
+};
+
+use crate::{
+    app::{App, DictSource, Msg},
+    i18n::K,
+    settings::{cache_dir, dictionaries_dir},
+};
+
+/// The dictionary of a game not loaded yet.
+static EMPTY: LazyLock<Dictionary> = LazyLock::new(Dictionary::new);
+
+/// Entries searched per message of a heuristic job: results show up as they come.
+const HEURISTIC_CHUNK: usize = 400;
+
+/// Progress of a heuristic job.
+pub(crate) enum HeuristicEvent {
+    /// Translations found in document `doc` (`(entry, text)`), after `checked` more entries.
+    Found {
+        doc: usize,
+        found: Vec<(usize, String)>,
+        checked: usize,
+    },
+    Finished {
+        cancelled: bool,
+    },
+}
+
+/// A heuristic translation running in the background. Documents cannot be
+/// closed meanwhile: results are addressed by document index.
+pub(crate) struct HeuristicJob {
+    rx: Receiver<HeuristicEvent>,
+    cancel: Arc<AtomicBool>,
+    pub done: usize,
+    pub total: usize,
+    pub applied: usize,
+}
+
+/// A dictionary suggestion for the inspector.
+pub(crate) struct Suggestion {
+    pub dest: String,
+    /// 1 for an exact match.
+    pub score: f32,
+    /// Its source, when not identical.
+    pub source: Option<String>,
+}
+
+impl App {
+    /// The mode of the current document, or of files opened next.
+    pub(crate) fn game(&self) -> Game {
+        self.docs.get(self.cur).map_or(self.s.game, |d| d.game)
+    }
+
+    /// The dictionary of the current mode.
+    pub(crate) fn dict(&self) -> &Dictionary {
+        self.dicts.get(&self.game()).map_or(&EMPTY, |d| d)
+    }
+
+    /// Loads the dictionaries of `game` unless done: its own dictionaries and
+    /// vocabulary, and the folders of its settings.
+    pub(crate) fn ensure_dict(&mut self, game: Game) {
+        if !self.loaded_games.insert(game) {
+            return;
+        }
+        let mut dirs = vec![dictionaries_dir(game), cache_dir(game)];
+        dirs.extend(self.s.game(game).dict_dirs.iter().map(PathBuf::from));
+        dirs.retain(|d| d.is_dir());
+        if !dirs.is_empty() {
+            self.load_dictionary(game, DictSource::Dirs(dirs), false);
+        }
+    }
+
+    /// Drops the dictionaries of `game` and loads them again.
+    pub(crate) fn reload_dict(&mut self, game: Game) {
+        self.dicts.remove(&game);
+        self.loaded_games.remove(&game);
+        self.dict_generation += 1;
+        self.ensure_dict(game);
+    }
+
+    /// Sets the mode of document `i` (and of files opened next).
+    pub(crate) fn set_doc_game(&mut self, i: usize, game: Game) {
+        if let Some(d) = self.docs.get_mut(i) {
+            d.game = game;
+        }
+        self.s.game = game;
+        self.suggestions = None;
+        self.ensure_dict(game);
+    }
+
+    /// Adds dictionaries to `game`'s. `remember`: load a folder at every start.
+    pub(crate) fn load_dictionary(&mut self, game: Game, src: DictSource, remember: bool) {
+        if remember && let DictSource::Dir(d) = &src {
+            let s = d.to_string_lossy().into_owned();
+            let dirs = &mut self.s.game_mut(game).dict_dirs;
+            if !dirs.contains(&s) {
+                dirs.push(s);
+            }
+        }
+        let gs = self.s.game(game);
+        let langs = self.s.only_matching_dicts.then_some((gs.source_lang, gs.dest_lang));
+        self.background(move || {
+            let mut dict = Dictionary::new();
+            let l = langs.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+            let errors = match src {
+                DictSource::Dir(d) => dict.load_dir(&d, l, Some(game)),
+                DictSource::Dirs(ds) => ds.iter().flat_map(|d| dict.load_dir(d, l, Some(game))).collect(),
+                DictSource::Files(f) => dict.load_files(&f, l, None),
+            };
+            Msg::DictLoaded {
+                game,
+                dict,
+                errors: errors.into_iter().map(|e| e.to_string()).collect(),
+            }
+        });
+    }
+
+    /// Unloads the current mode's dictionaries and forgets its extra folders
+    /// (its own folder is loaded again at the next start).
+    pub(crate) fn clear_dictionary(&mut self) {
+        let game = self.game();
+        self.dicts.remove(&game);
+        self.s.game_mut(game).dict_dirs.clear();
+        self.dict_generation += 1;
+    }
+
+    pub(super) fn glossary(&mut self) -> Arc<Glossary> {
+        let key = (self.game(), self.dict_generation);
+        if let Some((k, gl)) = &self.glossary
+            && *k == key
+        {
+            return gl.clone();
+        }
+        let gl = Arc::new(self.dict().glossary(4));
+        self.glossary = Some((key, gl.clone()));
+        gl
+    }
+
+    /// Translates by exact matches in the current document, or in all (`all`),
+    /// each with the dictionary of its mode.
+    pub(crate) fn apply_dictionary(&mut self, all: bool) {
+        let overwrite = self.s.overwrite;
+        let mut n = 0;
+        for (i, d) in self.docs.iter_mut().enumerate() {
+            if (all || i == self.cur)
+                && let Some(dict) = self.dicts.get(&d.game)
+            {
+                n += dict.apply(&mut d.entries, overwrite);
+            }
+        }
+        self.generation += 1;
+        self.log(format!("{}: {n}", self.t(K::ApplyDictionary)));
+    }
+
+    /// Translates untranslated strings from pairs differing in numbers only,
+    /// in the background: results are applied as they come (marked "To review").
+    pub(crate) fn apply_heuristic(&mut self, all: bool) {
+        if self.heuristic.is_some() {
+            return;
+        }
+        // The work: per document, its dictionary and the open untranslated entries.
+        let mut work = Vec::new();
+        for (i, d) in self.docs.iter().enumerate() {
+            if (all || i == self.cur)
+                && let Some(dict) = self.dicts.get(&d.game)
+            {
+                let todo: Vec<(usize, String, Option<_>)> = d
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.is_open() && e.status == Status::Untranslated && !e.source.trim().is_empty())
+                    .map(|(k, e)| (k, e.source.clone(), e.record))
+                    .collect();
+                if !todo.is_empty() {
+                    work.push((i, dict.clone(), todo));
+                }
+            }
+        }
+        let total = work.iter().map(|w| w.2.len()).sum();
+        let (tx, rx) = channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.heuristic = Some(HeuristicJob {
+            rx,
+            cancel: cancel.clone(),
+            done: 0,
+            total,
+            applied: 0,
+        });
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let send = |e| {
+                let _ = tx.send(e);
+                ctx.request_repaint();
+            };
+            for (doc, dict, todo) in work {
+                for chunk in todo.chunks(HEURISTIC_CHUNK) {
+                    if cancel.load(Ordering::Relaxed) {
+                        send(HeuristicEvent::Finished { cancelled: true });
+                        return;
+                    }
+                    let found = chunk
+                        .par_iter()
+                        .filter_map(|(k, src, record)| dict.heuristic_translation(src, *record).map(|t| (*k, t)))
+                        .collect();
+                    send(HeuristicEvent::Found {
+                        doc,
+                        found,
+                        checked: chunk.len(),
+                    });
+                }
+            }
+            send(HeuristicEvent::Finished { cancelled: false });
+        });
+    }
+
+    pub(crate) fn cancel_heuristic(&self) {
+        if let Some(h) = &self.heuristic {
+            h.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Applies the results of the heuristic job.
+    pub(crate) fn poll_heuristic(&mut self) {
+        let Some(h) = &mut self.heuristic else { return };
+        let mut finished = None;
+        while let Ok(ev) = h.rx.try_recv() {
+            match ev {
+                HeuristicEvent::Found { doc, found, checked } => {
+                    h.done += checked;
+                    if let Some(d) = self.docs.get_mut(doc) {
+                        for (k, text) in found {
+                            if let Some(e) = d.entries.get_mut(k)
+                                && e.is_open()
+                                && e.status == Status::Untranslated
+                            {
+                                e.set_translation(text, Status::Partial);
+                                h.applied += 1;
+                            }
+                        }
+                    }
+                    self.generation += 1;
+                }
+                HeuristicEvent::Finished { cancelled } => finished = Some(cancelled),
+            }
+        }
+        if let Some(cancelled) = finished
+            && let Some(h) = self.heuristic.take()
+        {
+            let label = if cancelled { self.t(K::Cancel) } else { self.t(K::Done) };
+            self.log(format!(
+                "{} — {label}: {} ({}/{})",
+                self.t(K::ApplyHeuristic),
+                h.applied,
+                h.done,
+                h.total
+            ));
+        }
+    }
+
+    /// The suggestions of entry `id` of the current document, computed in
+    /// the background (the first search builds the word index of the
+    /// dictionary: seconds for xTranslator's dictionaries). `None` while computing.
+    pub(crate) fn suggestions_of(&mut self, id: usize) -> Option<Arc<Vec<Suggestion>>> {
+        let key = (self.cur, id, self.dict_generation);
+        if let Some((k, s)) = &self.suggestions
+            && *k == key
+        {
+            return Some(s.clone());
+        }
+        if self.suggestions_pending == Some(key) {
+            return None;
+        }
+        let e = self.docs.get(self.cur)?.entries.get(id)?;
+        let Some(dict) = self.dicts.get(&self.game()).cloned() else {
+            let empty = Arc::new(Vec::new());
+            self.suggestions = Some((key, empty.clone()));
+            return Some(empty);
+        };
+        let (source, record) = (e.source.clone(), e.record);
+        self.suggestions_pending = Some(key);
+        self.background(move || Msg::Suggestions(key, suggestions(&dict, &source, record)));
+        None
+    }
+}
+
+/// Exact matches first, then similar pairs.
+fn suggestions(
+    dict: &Dictionary,
+    source: &str,
+    record: Option<(xbolt_core::esp::Sig, xbolt_core::esp::Sig)>,
+) -> Vec<Suggestion> {
+    let mut out: Vec<Suggestion> = dict
+        .candidates(source, record)
+        .into_iter()
+        .take(6)
+        .map(|d| Suggestion {
+            dest: d.dest.clone(),
+            score: 1.0,
+            source: None,
+        })
+        .collect();
+    if source.trim().is_empty() {
+        return out;
+    }
+    for s in dict.similar(source, 8, 0.55) {
+        if out.iter().any(|o| o.dest == s.dest) || s.entry.source == source {
+            continue;
+        }
+        out.push(Suggestion {
+            dest: s.dest,
+            score: s.score,
+            source: Some(s.entry.source.clone()),
+        });
+    }
+    out
+}

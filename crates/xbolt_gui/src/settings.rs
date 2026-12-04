@@ -1,0 +1,476 @@
+//! Settings, stored as JSON in `./.xbolt/settings.json`.
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+use xbolt_core::Game;
+use xbolt_translate::ProviderConfig;
+
+use crate::{
+    fonts::FontSettings,
+    glass::{Backdrop, WindowControls},
+};
+
+pub(crate) const SETTINGS_PATH: &str = "./.xbolt/settings.json";
+
+/// Look of the window.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct DisplaySettings {
+    pub ui_lang: String,
+    /// `system`, a built-in theme, a theme of `./.xbolt/themes`, or a JSON file path.
+    pub theme: String,
+    /// What is behind the glass.
+    pub backdrop: Backdrop,
+    /// The OS window is transparent (needed by the rounded corners and the OS backdrops). Restart to apply.
+    pub transparent: bool,
+    /// An own title bar instead of the OS one. Restart to apply.
+    pub custom_title_bar: bool,
+    /// Where the window buttons of the own title bar are.
+    pub window_controls: WindowControls,
+    /// Opacity of the glass, relative to the theme's.
+    pub glass_opacity: f32,
+    /// An image over the wallpaper.
+    pub background_image: String,
+    pub background_opacity: f32,
+    pub font: FontSettings,
+    pub zoom: f32,
+}
+
+impl Default for DisplaySettings {
+    fn default() -> Self {
+        Self {
+            ui_lang: "en".into(),
+            theme: "system".into(),
+            backdrop: Backdrop::Wallpaper,
+            transparent: cfg!(not(target_os = "linux")),
+            custom_title_bar: true,
+            window_controls: WindowControls::default(),
+            glass_opacity: 1.0,
+            background_image: String::new(),
+            background_opacity: 0.6,
+            font: FontSettings::default(),
+            zoom: 1.0,
+        }
+    }
+}
+
+/// Position and size of a window in logical pixels.
+///
+/// Updated every frame from [`egui::ViewportInfo`] (see [`update_window_geometry`])
+/// and written to disk on exit so the window reopens in the same location.
+///
+/// Position and size are **only** updated when the window is not maximized,
+/// to avoid saving the transient geometry produced during minimize/restore
+/// cycles.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct WindowGeometry {
+    /// X coordinate of the window's top-left corner (outer rect).
+    pub pos_x: f32,
+    /// Y coordinate of the window's top-left corner (outer rect).
+    pub pos_y: f32,
+    /// Inner width of the window (excludes OS decorations).
+    pub width: f32,
+    /// Inner height of the window (excludes title bar and OS decorations).
+    pub height: f32,
+    /// Whether the window was maximized when the application last closed.
+    pub maximized: bool,
+}
+
+impl Default for WindowGeometry {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            pos_x: 160.0,
+            pos_y: 160.0,
+            width: 720.0,
+            height: 360.0,
+            maximized: false,
+        }
+    }
+}
+
+impl WindowGeometry {
+    /// Applies the geometry to a viewport builder.
+    pub(crate) fn to_builder(&self, b: egui::ViewportBuilder) -> egui::ViewportBuilder {
+        b.with_position(egui::pos2(self.pos_x, self.pos_y))
+            .with_inner_size(egui::vec2(self.width, self.height))
+            .with_maximized(self.maximized)
+    }
+}
+
+/// Reads the geometry of `viewport_id` from egui into `geometry`.
+pub(crate) fn update_window_geometry(
+    ctx: &egui::Context,
+    viewport_id: egui::ViewportId,
+    geometry: &mut WindowGeometry,
+) {
+    // NOTE: Writing directly to `geometry` inside this closure would
+    // deadlock (egui holds an internal lock during `input()`).
+    let (pos, size, maximized) = ctx.input(|i| {
+        let mut temp_pos = None;
+        let mut temp_size = None;
+        let mut temp_maximized = None;
+
+        if let Some(info) = i.raw.viewports.get(&viewport_id) {
+            temp_maximized = Some(info.maximized.unwrap_or(false));
+
+            if let Some(inner_rect) = info.inner_rect {
+                temp_size = Some(inner_rect.size());
+            }
+
+            if let Some(outer_rect) = info.outer_rect {
+                temp_pos = Some(outer_rect.min);
+            }
+        }
+
+        (temp_pos, temp_size, temp_maximized)
+    });
+
+    if !geometry.maximized {
+        if let Some(pos) = pos {
+            geometry.pos_x = pos.x;
+            geometry.pos_y = pos.y;
+        }
+
+        if let Some(size) = size {
+            geometry.width = size.x;
+            geometry.height = size.y;
+        }
+    }
+
+    if let Some(maximized) = maximized {
+        geometry.maximized = maximized;
+    }
+}
+
+/// What runs the local model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Runner {
+    /// llama.cpp linked into xbolt (feature `plamo`).
+    InProcess,
+    /// llama.cpp's `llama-server`, started by xbolt.
+    Server,
+}
+
+impl Default for Runner {
+    fn default() -> Self {
+        if xbolt_plamo::IN_PROCESS {
+            Self::InProcess
+        } else {
+            Self::Server
+        }
+    }
+}
+
+/// A local model (PLaMo 3 Translate), run in xbolt or by llama.cpp's `llama-server`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct LocalModelSettings {
+    /// Another Hugging Face repository of GGUF files, besides PFN's (optional).
+    pub repo: String,
+    /// Hugging Face token, for gated repositories.
+    pub hf_token: String,
+    /// The selected model file.
+    pub model: String,
+    /// `llama-server` executable.
+    pub server_path: String,
+    pub port: u16,
+    pub ctx_size: u32,
+    /// Layers offloaded to the GPU (`-ngl`).
+    pub gpu_layers: i32,
+    pub runner: Runner,
+    /// Load the selected model on start (in process).
+    pub autoload: bool,
+}
+
+impl LocalModelSettings {
+    /// The runner this build supports.
+    pub fn runner(&self) -> Runner {
+        if xbolt_plamo::IN_PROCESS {
+            self.runner
+        } else {
+            Runner::Server
+        }
+    }
+}
+
+impl Default for LocalModelSettings {
+    fn default() -> Self {
+        Self {
+            repo: String::new(),
+            hf_token: String::new(),
+            model: String::new(),
+            server_path: "llama-server".into(),
+            port: 8080,
+            ctx_size: 4096,
+            gpu_layers: 99,
+            runner: Runner::default(),
+            autoload: false,
+        }
+    }
+}
+
+/// Settings of one game (xTranslator keeps them per mode too).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct GameSettings {
+    pub source_lang: String,
+    pub dest_lang: String,
+    /// The game's `Data` folder.
+    pub data_dir: String,
+    /// The game's string tables, for the vocabulary. Empty: `<data_dir>/Strings`.
+    pub strings_dir: String,
+    /// Dictionary folders loaded besides the game's own (see [`dictionaries_dir`]).
+    pub dict_dirs: Vec<String>,
+    /// String tables of the vocabulary (`Skyrim` for `Skyrim_english.STRINGS`).
+    pub vocabulary: Vec<String>,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self::new(Game::default())
+    }
+}
+
+impl GameSettings {
+    pub(crate) fn new(game: Game) -> Self {
+        Self {
+            source_lang: "english".into(),
+            dest_lang: "japanese".into(),
+            data_dir: String::new(),
+            strings_dir: String::new(),
+            dict_dirs: Vec::new(),
+            vocabulary: game.default_vocabulary().iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// The `Data` folder, if set.
+    pub(crate) fn data_dir(&self) -> Option<PathBuf> {
+        let d = self.data_dir.trim();
+        (!d.is_empty()).then(|| PathBuf::from(d))
+    }
+
+    /// A folder of loose string tables searched before `Data`, if set.
+    pub(crate) fn strings_dir(&self) -> Option<PathBuf> {
+        let d = self.strings_dir.trim();
+        (!d.is_empty()).then(|| PathBuf::from(d))
+    }
+}
+
+/// The folder of a game's own data: `./.xbolt/games/<game>`.
+pub(crate) fn game_dir(game: Game) -> PathBuf {
+    Path::new("./.xbolt/games").join(game.dir_name())
+}
+
+/// The game's own dictionaries (xTranslator's `UserDictionaries/<game>`), always loaded.
+pub(crate) fn dictionaries_dir(game: Game) -> PathBuf {
+    game_dir(game).join("UserDictionaries")
+}
+
+/// The game's vocabulary caches (xTranslator's `Cache/<game>`), always loaded.
+pub(crate) fn cache_dir(game: Game) -> PathBuf {
+    game_dir(game).join("Cache")
+}
+
+/// Where downloaded models go.
+pub(crate) const MODELS_DIR: &str = "./.xbolt/models";
+
+/// What the table is sorted by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum SortKey {
+    /// File order.
+    #[default]
+    Id,
+    Context,
+    Source,
+    Dest,
+    /// Bytes of the source text (UTF-8).
+    Length,
+}
+
+impl SortKey {
+    pub(crate) const ALL: [Self; 5] = [Self::Id, Self::Context, Self::Source, Self::Dest, Self::Length];
+}
+
+/// The order of the table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct TableSort {
+    pub key: SortKey,
+    pub desc: bool,
+}
+
+/// A file open in a tab, reopened at the next start.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct OpenFile {
+    pub path: String,
+    pub game: Game,
+    /// The encoding chosen for it (`Shift_JIS`), if not the game's.
+    pub encoding: Option<String>,
+}
+
+/// All settings.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Settings {
+    /// The mode of files opened next.
+    pub game: Game,
+    pub games: BTreeMap<Game, GameSettings>,
+    pub display: DisplaySettings,
+    pub providers: Vec<ProviderConfig>,
+    pub active_provider: usize,
+    pub use_glossary: bool,
+    pub glossary_terms: usize,
+    pub only_matching_dicts: bool,
+    pub overwrite: bool,
+    /// The log window (eframe remembers only the main window).
+    pub log_window: WindowGeometry,
+    pub show_log: bool,
+    pub local: LocalModelSettings,
+    /// Recently opened documents, newest first.
+    pub recent_files: Vec<String>,
+    /// The tabs of the last session, and the current one.
+    pub open_files: Vec<OpenFile>,
+    pub current_file: usize,
+    /// Reopen the tabs of the last session.
+    pub restore_tabs: bool,
+    pub sort: TableSort,
+    /// Before modes, these were shared by all games: read once into the mode's settings.
+    #[serde(skip_serializing)]
+    source_lang: Option<String>,
+    #[serde(skip_serializing)]
+    dest_lang: Option<String>,
+    #[serde(skip_serializing)]
+    dict_dirs: Option<Vec<String>>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            game: Game::default(),
+            games: BTreeMap::new(),
+            display: DisplaySettings::default(),
+            providers: ProviderConfig::presets(),
+            active_provider: 0,
+            use_glossary: true,
+            glossary_terms: 30,
+            only_matching_dicts: true,
+            overwrite: false,
+            log_window: WindowGeometry::default(),
+            show_log: false,
+            local: LocalModelSettings::default(),
+            recent_files: Vec::new(),
+            open_files: Vec::new(),
+            current_file: 0,
+            restore_tabs: true,
+            sort: TableSort::default(),
+            source_lang: None,
+            dest_lang: None,
+            dict_dirs: None,
+        }
+    }
+}
+
+impl Settings {
+    /// Loads the settings; defaults when missing or invalid.
+    pub(crate) fn load() -> (Self, Option<String>) {
+        match std::fs::read_to_string(SETTINGS_PATH) {
+            Ok(t) => match serde_json::from_str::<Self>(&t) {
+                Ok(mut s) => {
+                    if s.providers.is_empty() {
+                        s.providers = ProviderConfig::presets();
+                    }
+                    s.migrate();
+                    (s, None)
+                }
+                Err(e) => (Self::default(), Some(format!("{SETTINGS_PATH}: {e}"))),
+            },
+            Err(_) => (Self::default(), None),
+        }
+    }
+
+    /// Saves the settings.
+    pub(crate) fn save(&self) -> Result<(), String> {
+        let path = Path::new(SETTINGS_PATH);
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(path, text).map_err(|e| format!("{SETTINGS_PATH}: {e}"))
+    }
+
+    /// Moves the settings of before modes into the current mode.
+    fn migrate(&mut self) {
+        // PLaMo 2 is no longer supported: drop its old default repository.
+        if self.local.repo.contains("plamo-2") {
+            self.local.repo.clear();
+        }
+        let (src, dst, dirs) = (self.source_lang.take(), self.dest_lang.take(), self.dict_dirs.take());
+        if src.is_none() && dst.is_none() && dirs.is_none() {
+            return;
+        }
+        let g = self.game_mut(self.game);
+        if let Some(l) = src {
+            g.source_lang = l;
+        }
+        if let Some(l) = dst {
+            g.dest_lang = l;
+        }
+        if let Some(d) = dirs {
+            g.dict_dirs = d;
+        }
+    }
+
+    /// The settings of `game`.
+    pub(crate) fn game(&self, game: Game) -> GameSettings {
+        self.games
+            .get(&game)
+            .cloned()
+            .unwrap_or_else(|| GameSettings::new(game))
+    }
+
+    /// The settings of `game`, to change.
+    pub(crate) fn game_mut(&mut self, game: Game) -> &mut GameSettings {
+        self.games.entry(game).or_insert_with(|| GameSettings::new(game))
+    }
+
+    /// Puts `path` first in the recent files.
+    pub(crate) fn add_recent(&mut self, path: &Path) {
+        const MAX: usize = 15;
+        let s = path.display().to_string();
+        self.recent_files.retain(|p| *p != s);
+        self.recent_files.insert(0, s);
+        self.recent_files.truncate(MAX);
+    }
+
+    /// The selected translation service.
+    pub(crate) fn provider(&self) -> Option<&ProviderConfig> {
+        self.providers.get(self.active_provider)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_shared_language_settings_into_the_mode() {
+        let json = r#"{"source_lang":"english","dest_lang":"french","dict_dirs":["D:/dicts"]}"#;
+        let mut s: Settings = serde_json::from_str(json).unwrap();
+        s.migrate();
+        let g = s.game(Game::SkyrimSE);
+        assert_eq!((g.source_lang.as_str(), g.dest_lang.as_str()), ("english", "french"));
+        assert_eq!(g.dict_dirs, ["D:/dicts"]);
+        // Saved per game only.
+        let out = serde_json::to_string(&s).unwrap();
+        assert!(!out.contains("\"source_lang\":\"english\",\"dest_lang\":\"french\",\"display\""));
+        let back: Settings = serde_json::from_str(&out).unwrap();
+        assert_eq!(back.game(Game::SkyrimSE).dest_lang, "french");
+        assert_eq!(back.game(Game::Fallout4).vocabulary[0], "Fallout4");
+    }
+}

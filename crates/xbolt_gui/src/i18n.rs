@@ -1,0 +1,321 @@
+//! Translations of the GUI itself.
+//!
+//! Each [`K`] has an English default. Other languages are JSON maps from the
+//! `snake_case` key name to the text: `locales/<lang>.json` next to the
+//! executable (or in the working directory) wins over the built-in ones.
+//! "Export template" writes every key with its English text, to start a new language.
+
+use std::{collections::HashMap, path::PathBuf};
+
+macro_rules! keys {
+    ($($key:ident => $en:literal,)*) => {
+        /// A text of the GUI.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub(crate) enum K { $($key,)* }
+
+        impl K {
+            pub(crate) const ALL: &[Self] = &[$(Self::$key,)*];
+
+            /// The English text.
+            pub(crate) const fn en(self) -> &'static str {
+                match self { $(Self::$key => $en,)* }
+            }
+        }
+    };
+}
+
+keys! {
+    All => "All",
+    AllDocuments => "All files",
+    Anthropic => "Anthropic",
+    ApiKey => "API key",
+    ApiKeyHint => "Empty: read from the environment variable",
+    Appearance => "Appearance",
+    ApplyDictionary => "Apply dictionary",
+    ApplyDictionaryHover => "Translates untranslated strings that have an exact match in the dictionary.",
+    ApplyHeuristic => "Heuristic translation",
+    ApplyHeuristicHover => "Translates untranslated strings from dictionary pairs that differ in numbers only (marked \"To review\").",
+    Backdrop => "Backdrop",
+    BackgroundImage => "Background image",
+    BaseUrl => "Base URL",
+    Browse => "Browse…",
+    Cancel => "Cancel",
+    Cancelling => "Cancelling…",
+    Candidates => "Dictionary candidates",
+    Clear => "Clear",
+    Close => "Close",
+    Concurrency => "Concurrent requests",
+    Context => "Context",
+    ContextSize => "Context size",
+    Copy => "Copy",
+    CustomFont => "Font file",
+    CustomTitleBar => "Own title bar",
+    Delete => "Delete",
+    Dest => "Translation",
+    DestLanguage => "Target language",
+    Dictionaries => "Dictionaries",
+    Dictionary => "Dictionary",
+    DictionaryEntries => "pairs",
+    Display => "Display",
+    Done => "Done",
+    Download => "Download",
+    Downloaded => "Downloaded models",
+    Effort => "Effort",
+    Empty => "Open files (esp/esm/esl, strings, txt/MCM, psc, pex) or drop them here.",
+    Exact => "Exact",
+    ExportI18nTemplate => "Export i18n template",
+    ExportSst => "Export SST…",
+    ExportXml => "Export XML…",
+    File => "File",
+    Files => "Files",
+    Filter => "Filter",
+    FindServer => "Find",
+    Folder => "Folder",
+    Font => "Font",
+    FontFamily => "Font family",
+    FontMode => "Source",
+    FontModeDefault => "Default",
+    FontModeSystem => "System",
+    GlassOpacity => "Glass opacity",
+    Glossary => "Send glossary terms to LLMs",
+    GlossaryTitle => "Glossary",
+    GpuLayers => "GPU layers",
+    HfToken => "Hugging Face token",
+    ImportDictDir => "Import dictionary directory…",
+    ImportDictFiles => "Import dictionary files…",
+    InstallServer => "Install llama.cpp",
+    Installing => "Installing…",
+    JsonMode => "JSON mode (response_format)",
+    Kind => "Type",
+    Language => "UI language",
+    Languages => "Languages",
+    ListFiles => "List files",
+    ListModels => "List models",
+    Load => "Load",
+    LocalModel => "Local model (PLaMo)",
+    Lock => "Lock",
+    Log => "Log",
+    MaxChars => "Characters per request",
+    MaxItems => "Strings per request",
+    MaxTokens => "Max output tokens",
+    MinInterval => "Min interval (ms)",
+    Model => "Model",
+    Name => "Name",
+    NoFiles => "No files",
+    NotTranslatable => "Probably an identifier: skipped by batch translation",
+    OnlyMatchingLanguages => "Only dictionaries of this language pair",
+    OnlyTranslatable => "Translatable only",
+    Opacity => "Opacity",
+    Open => "Open…",
+    Overwrite => "Overwrite translated strings",
+    Port => "Port",
+    Preset => "Preset",
+    Prompt => "System prompt",
+    Provider => "Translation service",
+    Providers => "Translation services",
+    RecentFiles => "Recent files",
+    Reload => "Reload",
+    Repository => "Repository",
+    Reset => "Reset",
+    ResetPrompt => "Default prompt",
+    RestartNeeded => "Window options apply after a restart.",
+    Running => "Running",
+    Save => "Save",
+    SaveAs => "Save as…",
+    Search => "Search",
+    SelectString => "Select a string",
+    ServerPath => "llama-server path",
+    Settings => "Settings",
+    Shown => "shown",
+    Source => "Source",
+    SourceLanguage => "Source language",
+    StartServer => "Start server",
+    Status => "Status",
+    StatusLocked => "Locked",
+    StatusMachine => "Machine",
+    StatusPartial => "To review",
+    StatusTranslated => "Translated",
+    StatusUntranslated => "Untranslated",
+    StatusValidated => "Validated",
+    StopServer => "Stop server",
+    Stopped => "Stopped",
+    Suggestions => "Suggestions",
+    Temperature => "Temperature",
+    Theme => "Theme",
+    ThemeEdit => "Edit theme…",
+    ThemeExport => "Export theme…",
+    ThemeImport => "Import theme…",
+    Timeout => "Timeout (s)",
+    Translate => "Translate",
+    TranslateFiltered => "Translate shown",
+    TranslateFilteredHover => "Translates the shown untranslated strings with the selected service.",
+    TranslateSelected => "Translate this",
+    Transparent => "Transparent window",
+    UsePlamo => "Use for translation",
+    Validate => "Validate",
+    Warning => "Warning",
+    Window => "Window",
+    WindowControls => "Window buttons",
+    BuildVocabulary => "Build vocabulary from Strings",
+    BuildVocabularyHover => "Pairs the game's string tables of the source and destination languages by id into a dictionary (the vocabulary), used by exact and heuristic matches.",
+    Building => "Building…",
+    DataFolder => "Data folder",
+    DefaultVocabulary => "Defaults",
+    ExtraDictFolders => "Other dictionary folders",
+    Game => "Game",
+    Games => "Games",
+    ImportXTranslator => "Import xTranslator settings…",
+    ImportXTranslatorHover => "Copies the dictionaries and vocabulary caches of each game of an xTranslator folder, and takes its languages, folders, vocabulary lists, recent files and service keys.",
+    Importing => "Importing…",
+    Mode => "Mode",
+    ModeHover => "The game of this file: its dictionaries, encodings and string table names. Files opened next use it too.",
+    OpenFolder => "Open folder",
+    OwnDictionaries => "Own dictionaries",
+    StringsFolder => "Strings folder",
+    StringsFolderHint => "Empty: <Data folder>/Strings",
+    Vocabulary => "Vocabulary",
+    VocabularyHover => "The game's string tables, one base name per line (Skyrim for Skyrim_english.STRINGS).",
+    Recommended => "Recommended",
+    DownloadedMark => "Downloaded",
+    MoreOptions => "More options",
+    OtherRepository => "Other repository",
+    PlamoLicense => "PLaMo models are published by Preferred Networks under their own license (PLaMo Community License).",
+    Runner => "Run with",
+    RunnerInProcess => "Built in",
+    CpuBuild => "This build runs on the CPU only (build with feature plamo-vulkan or plamo-cuda for the GPU).",
+    LoadOnStart => "Load on start",
+    Loading => "Loading",
+    Ready => "Ready",
+    NotLoaded => "Not loaded",
+    Unload => "Unload",
+    Sort => "Sort",
+    SortId => "File order",
+    SortLength => "Length (bytes)",
+    Ascending => "Ascending",
+    Descending => "Descending",
+    CopySource => "Copy source",
+    CopyDest => "Copy translation",
+    SelectAll => "Select all",
+    Cut => "Cut",
+    Paste => "Paste",
+    CloseAll => "Close all",
+    RestoreTabs => "Reopen the files of the last session",
+    Encoding => "Encoding",
+    ReopenWithEncoding => "Reopen with encoding",
+    ReopenHover => "Unsaved translations of the file are lost.",
+    AutoDetect => "Automatic",
+    LineEndings => "Line endings",
+    ShowFiles => "Files",
+}
+
+/// The loaded GUI translation.
+#[derive(Default)]
+pub(crate) struct I18n {
+    map: HashMap<K, String>,
+}
+
+/// Built-in translations.
+const BUILTIN: &[(&str, &str)] = &[("ja", include_str!("../locales/ja.json"))];
+
+/// Directories searched for `locales/<lang>.json`.
+fn locale_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![PathBuf::from("locales")];
+    if let Some(d) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.join("locales")))
+    {
+        dirs.push(d);
+    }
+    dirs
+}
+
+impl I18n {
+    /// The text of `key`.
+    pub(crate) fn t(&self, key: K) -> &str {
+        self.map.get(&key).map_or_else(|| key.en(), String::as_str)
+    }
+
+    /// Loads `lang` (`en` is the built-in English).
+    pub(crate) fn load(lang: &str) -> Result<Self, String> {
+        if lang == "en" {
+            return Ok(Self::default());
+        }
+        let text = locale_dirs()
+            .into_iter()
+            .map(|d| d.join(format!("{lang}.json")))
+            .find_map(|p| std::fs::read_to_string(p).ok())
+            .or_else(|| BUILTIN.iter().find(|(l, _)| *l == lang).map(|(_, t)| (*t).to_owned()))
+            .ok_or_else(|| format!("no translation for `{lang}`"))?;
+        Self::parse(&text)
+    }
+
+    fn parse(text: &str) -> Result<Self, String> {
+        let raw: HashMap<String, String> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut map = HashMap::new();
+        for k in K::ALL {
+            if let Some(v) = raw.get(&name(*k)) {
+                map.insert(*k, v.clone());
+            }
+        }
+        Ok(Self { map })
+    }
+
+    /// The available languages: `en`, the built-in ones and `locales/*.json`.
+    pub(crate) fn languages() -> Vec<String> {
+        let mut out: Vec<String> = std::iter::once("en".to_owned())
+            .chain(BUILTIN.iter().map(|(l, _)| (*l).to_owned()))
+            .collect();
+        for d in locale_dirs() {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.extension().is_some_and(|x| x == "json")
+                    && let Some(s) = p.file_stem().and_then(|s| s.to_str())
+                    && !out.iter().any(|l| l == s)
+                {
+                    out.push(s.to_owned());
+                }
+            }
+        }
+        out
+    }
+
+    /// Every key with its English text, as pretty JSON.
+    pub(crate) fn template() -> String {
+        let map: std::collections::BTreeMap<String, &str> = K::ALL.iter().map(|k| (name(*k), k.en())).collect();
+        serde_json::to_string_pretty(&map).unwrap_or_default()
+    }
+}
+
+/// The `snake_case` name of a key.
+fn name(k: K) -> String {
+    serde_json::to_string(&k)
+        .unwrap_or_default()
+        .trim_matches('"')
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_translations_cover_known_keys_only() {
+        for (lang, text) in BUILTIN {
+            let raw: HashMap<String, String> = serde_json::from_str(text).unwrap();
+            let names: Vec<String> = K::ALL.iter().map(|k| name(*k)).collect();
+            for key in raw.keys() {
+                assert!(names.contains(key), "{lang}.json: unknown key `{key}`");
+            }
+            for n in &names {
+                assert!(raw.contains_key(n), "{lang}.json: missing key `{n}`");
+            }
+        }
+    }
+
+    #[test]
+    fn template_round_trips() {
+        let i = I18n::parse(&I18n::template()).unwrap();
+        assert_eq!(i.t(K::Save), "Save");
+    }
+}

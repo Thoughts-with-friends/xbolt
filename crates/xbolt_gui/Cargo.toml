@@ -1,0 +1,40 @@
+[package]
+name                   = "xbolt_gui"
+description            = "egui front end of xbolt, a translation tool for Bethesda game mods."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[[bin]]
+name = "xbolt"
+path = "src/main.rs"
+
+[features]
+default = []
+# PLaMo 3 Translate run in xbolt with llama.cpp (needs CMake, a C++ compiler and libclang).
+plamo        = ["xbolt_translate/plamo", "xbolt_plamo/llama"]
+plamo-vulkan = ["plamo", "xbolt_plamo/vulkan"]
+plamo-cuda   = ["plamo", "xbolt_plamo/cuda"]
+
+[dependencies]
+arboard.workspace         = true
+eframe.workspace          = true
+egui.workspace            = true
+egui_extras.workspace     = true
+font-kit.workspace        = true
+image.workspace           = true
+rayon.workspace           = true
+rfd.workspace             = true
+serde.workspace           = true
+serde_json.workspace      = true
+tokio.workspace           = true
+tokio-util.workspace      = true
+xbolt_core.workspace      = true
+xbolt_plamo.workspace     = true
+xbolt_translate.workspace = true
+window-vibrancy.workspace = true
+
+[lints]
+workspace = true
