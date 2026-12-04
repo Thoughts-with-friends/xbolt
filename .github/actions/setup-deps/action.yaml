@@ -34,16 +34,10 @@ runs:
           libfontconfig1-dev libfreetype6-dev \
           libgl1-mesa-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxkbcommon-dev libxrandr-dev \
           libgtk-3-dev
-        if [[ "${{ inputs.features }}" == *plamo* ]]; then
-          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev
-        fi
-        if [[ "${{ inputs.features }}" == *vulkan* ]]; then
-          # ggml-vulkan finds SPIR-V headers with `find_package(SPIRV-Headers)`.
-          sudo apt-get install -y --no-install-recommends libvulkan-dev glslc spirv-headers
-        fi
 
-    - name: Install the Vulkan SDK (Windows/macOS)
-      if: runner.os != 'Linux' && contains(inputs.features, 'vulkan')
+    # The PLaMo backends are built on Windows only.
+    - name: Install the Vulkan SDK (Windows)
+      if: runner.os == 'Windows' && contains(inputs.features, 'vulkan')
       uses: jakoch/install-vulkan-sdk-action@v1.8.1
       with:
         vulkan_version: latest

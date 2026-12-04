@@ -25,8 +25,9 @@ runs:
     - name: Collect files
       shell: bash
       run: |
-        dir="target/${{ inputs.target }}/${{ inputs.build_profile }}"
-        dir="${dir//\/\//\/}"
+        # Bash 3 (macOS) keeps the backslashes of `${dir//\/\//\/}`: no substitution.
+        dir="target/${{ inputs.build_profile }}"
+        if [[ -n "${{ inputs.target }}" ]]; then dir="target/${{ inputs.target }}/${{ inputs.build_profile }}"; fi
         exe=xbolt
         [[ "$RUNNER_OS" == "Windows" ]] && exe=xbolt.exe
         mkdir -p "build/${{ inputs.name }}"

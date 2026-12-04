@@ -37,24 +37,21 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
       - run: cargo fmt --all --check
 
-  # Clippy and the tests on every platform, with and without the PLaMo backends.
+  # Clippy and the tests on every platform; the PLaMo backends on Windows only.
   check:
     name: Check (${{ matrix.os }}, ${{ matrix.variant }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        variant: [default, plamo]
+        variant: [default]
+        features: [""]
         include:
-          - variant: default
-            features: ""
-          # llama.cpp on the CPU (Metal on macOS).
-          - variant: plamo
+          # llama.cpp on the CPU.
+          - os: windows-latest
+            variant: plamo
             features: xbolt_gui/plamo
           # llama.cpp with Vulkan. CUDA (`plamo-cuda`) needs the CUDA toolkit: not built here.
-          - os: ubuntu-latest
-            variant: plamo-vulkan
-            features: xbolt_gui/plamo-vulkan
           - os: windows-latest
             variant: plamo-vulkan
             features: xbolt_gui/plamo-vulkan
@@ -85,15 +82,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-latest, windows-latest] # ubuntu-22.04: links glibc 2.35
-        variant: [default, plamo]
+        variant: [default]
+        features: [""]
         include:
-          - variant: default
-            features: ""
-          - variant: plamo
+          - os: windows-latest
+            variant: plamo
             features: plamo
-          - os: ubuntu-22.04
-            variant: plamo-vulkan
-            features: plamo-vulkan
           - os: windows-latest
             variant: plamo-vulkan
             features: plamo-vulkan
