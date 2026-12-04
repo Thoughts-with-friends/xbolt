@@ -7,7 +7,8 @@ pub enum ProviderKind {
     Anthropic,
     DeepL,
     GoogleFree,
-    /// PLaMo 3 Translate on llama.cpp's `llama-server` at `base_url` (feature `plamo`).
+    /// PLaMo 3 Translate on llama.cpp's `llama-server`: no longer supported
+    /// (kept so that old settings still read; they become [`Self::PlamoInProcess`]).
     Plamo,
     /// PLaMo 3 Translate loaded in this process (feature `plamo`).
     PlamoInProcess,
@@ -26,7 +27,7 @@ impl ProviderKind {
     /// Whether this build can use the provider. (The PLaMo kinds stay without
     /// feature `plamo`, so settings written by a build with it still read.)
     pub const fn available(self) -> bool {
-        !self.is_plamo() || cfg!(feature = "plamo")
+        !matches!(self, Self::Plamo) && (!matches!(self, Self::PlamoInProcess) || cfg!(feature = "plamo"))
     }
 
     /// Whether the provider is a PLaMo model.
@@ -161,7 +162,6 @@ impl ProviderConfig {
                 min_interval_ms: 1500,
                 ..Self::default()
             },
-            Self::plamo(8080),
             Self::plamo_in_process(),
         ]
         .into_iter()
@@ -175,16 +175,6 @@ impl ProviderConfig {
             name: "PLaMo (built-in)".into(),
             kind: ProviderKind::PlamoInProcess,
             base_url: String::new(),
-            ..Self::plamo(0)
-        }
-    }
-
-    /// PLaMo on a local `llama-server` at `port`.
-    pub fn plamo(port: u16) -> Self {
-        Self {
-            name: "PLaMo (llama-server)".into(),
-            kind: ProviderKind::Plamo,
-            base_url: format!("http://127.0.0.1:{port}"),
             json_mode: false,
             temperature: Some(0.0),
             max_tokens: 1024,

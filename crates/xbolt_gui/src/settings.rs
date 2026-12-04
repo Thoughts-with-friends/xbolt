@@ -148,28 +148,7 @@ pub(crate) fn update_window_geometry(
 }
 
 #[cfg(feature = "plamo")]
-/// What runs the local model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Runner {
-    /// llama.cpp linked into xbolt (feature `plamo`).
-    InProcess,
-    /// llama.cpp's `llama-server`, started by xbolt.
-    Server,
-}
-
-#[cfg(feature = "plamo")]
-impl Default for Runner {
-    fn default() -> Self {
-        if xbolt_plamo::IN_PROCESS {
-            Self::InProcess
-        } else {
-            Self::Server
-        }
-    }
-}
-
-#[cfg(feature = "plamo")]
-/// A local model (PLaMo 3 Translate), run in xbolt or by llama.cpp's `llama-server`.
+/// A local model (PLaMo 3 Translate), run in xbolt with llama.cpp.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct LocalModelSettings {
@@ -179,27 +158,11 @@ pub(crate) struct LocalModelSettings {
     pub hf_token: String,
     /// The selected model file.
     pub model: String,
-    /// `llama-server` executable.
-    pub server_path: String,
-    pub port: u16,
     pub ctx_size: u32,
     /// Layers offloaded to the GPU (`-ngl`).
     pub gpu_layers: i32,
-    pub runner: Runner,
     /// Load the selected model on start (in process).
     pub autoload: bool,
-}
-
-#[cfg(feature = "plamo")]
-impl LocalModelSettings {
-    /// The runner this build supports.
-    pub fn runner(&self) -> Runner {
-        if xbolt_plamo::IN_PROCESS {
-            self.runner
-        } else {
-            Runner::Server
-        }
-    }
 }
 
 #[cfg(feature = "plamo")]
@@ -209,11 +172,8 @@ impl Default for LocalModelSettings {
             repo: String::new(),
             hf_token: String::new(),
             model: String::new(),
-            server_path: "llama-server".into(),
-            port: 8080,
             ctx_size: 4096,
             gpu_layers: 99,
-            runner: Runner::default(),
             autoload: false,
         }
     }
@@ -450,6 +410,12 @@ impl Settings {
         #[cfg(feature = "plamo")]
         if self.local.repo.contains("plamo-2") {
             self.local.repo.clear();
+        }
+        // PLaMo on llama-server is no longer supported: the built-in one replaces it.
+        for p in &mut self.providers {
+            if p.kind == xbolt_translate::ProviderKind::Plamo {
+                *p = xbolt_translate::ProviderConfig::plamo_in_process();
+            }
         }
         let (src, dst, dirs) = (self.source_lang.take(), self.dest_lang.take(), self.dict_dirs.take());
         if src.is_none() && dst.is_none() && dirs.is_none() {

@@ -116,18 +116,6 @@ impl App {
                 }
                 #[cfg(feature = "plamo")]
                 Msg::HfFiles(r) => self.local.files_listed(r, &self.log),
-                #[cfg(feature = "plamo")]
-                Msg::ServerInstalled(r) => {
-                    self.local.installing = false;
-                    match r {
-                        Ok(Some(p)) => {
-                            self.log(format!("llama-server: {}", p.display()));
-                            self.s.local.server_path = p.display().to_string();
-                        }
-                        Ok(None) => self.log("installed, but llama-server was not found: set its path"),
-                        Err(e) => self.log(e),
-                    }
-                }
             }
         }
         #[cfg(feature = "plamo")]

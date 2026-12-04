@@ -1,16 +1,15 @@
-//! The local model window: PLaMo 3 Translate GGUF files from Hugging Face, and
-//! what runs them (llama.cpp in xbolt, or `llama-server`).
+//! The local model window: PLaMo 3 Translate GGUF files from Hugging Face,
+//! and loading one in xbolt (llama.cpp).
 
 use egui::RichText;
 
 use crate::{
     app::{
         App,
-        actions::{find_llama_server, human_size, install_command, is_downloaded, local_models},
+        actions::{human_size, is_downloaded, local_models},
     },
     glass::{Button, Palette, widgets},
     i18n::K,
-    settings::Runner,
 };
 
 /// The hover text of a model file: PFN's published quality.
@@ -165,31 +164,10 @@ impl App {
         }
         widgets::section_separator(ui);
 
-        self.runner_ui(ui);
+        widgets::section_title(ui, self.i18n.t(K::Model));
+        self.in_process_ui(ui, p);
     }
 
-    fn runner_ui(&mut self, ui: &mut egui::Ui) {
-        let p = Palette::get(&self.ctx);
-        if xbolt_plamo::IN_PROCESS {
-            widgets::section_title(ui, self.i18n.t(K::Runner));
-            let mut i = usize::from(self.s.local.runner == Runner::Server);
-            let labels = [self.i18n.t(K::RunnerInProcess), "llama-server"];
-            if widgets::segmented(ui, "runner", &mut i, &labels, false).changed() {
-                self.s.local.runner = if i == 0 { Runner::InProcess } else { Runner::Server };
-            }
-            ui.add_space(6.0);
-        }
-        match self.s.local.runner() {
-            Runner::InProcess => self.in_process_ui(ui, p),
-            Runner::Server => self.server_ui(ui, p),
-        }
-    }
-
-    #[cfg(not(feature = "plamo"))]
-    #[expect(clippy::unused_self, reason = "same as with the feature")]
-    fn in_process_ui(&mut self, _: &mut egui::Ui, _: Palette) {}
-
-    #[cfg(feature = "plamo")]
     fn in_process_ui(&mut self, ui: &mut egui::Ui, p: Palette) {
         use xbolt_plamo::engine::EngineState;
 
@@ -274,92 +252,5 @@ impl App {
         if unload {
             self.unload_model();
         }
-    }
-
-    fn server_ui(&mut self, ui: &mut egui::Ui, p: Palette) {
-        widgets::section_title(ui, "llama-server");
-        let running = self.local.server_running();
-        let (mut find, mut install) = (false, false);
-        let l = &mut self.s.local;
-        egui::Grid::new("server")
-            .num_columns(2)
-            .spacing([12.0, 8.0])
-            .show(ui, |ui| {
-                ui.label(self.i18n.t(K::ServerPath));
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut l.server_path).desired_width(280.0));
-                    if ui.add(Button::new(self.i18n.t(K::Browse)).small()).clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_file()
-                    {
-                        l.server_path = p.display().to_string();
-                    }
-                    if ui.add(Button::new(self.i18n.t(K::FindServer)).small()).clicked() {
-                        find = true;
-                    }
-                });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
-                    let cmd = install_command().map(|(p, a)| format!("{p} {}", a.join(" ")));
-                    let label = if self.local.installing {
-                        self.i18n.t(K::Installing)
-                    } else {
-                        self.i18n.t(K::InstallServer)
-                    };
-                    if ui
-                        .add_enabled(!self.local.installing && cmd.is_some(), Button::new(label).small())
-                        .on_hover_text(cmd.unwrap_or_default())
-                        .clicked()
-                    {
-                        install = true;
-                    }
-                    if self.local.installing {
-                        ui.spinner();
-                    }
-                });
-                ui.end_row();
-                ui.label(self.i18n.t(K::Model));
-                ui.label(widgets::muted(
-                    ui,
-                    if l.model.is_empty() { "—" } else { l.model.as_str() },
-                ));
-                ui.end_row();
-                ui.label(self.i18n.t(K::Port));
-                ui.add(egui::DragValue::new(&mut l.port).range(1024..=65535));
-                ui.end_row();
-                ui.label(self.i18n.t(K::ContextSize));
-                ui.add(egui::DragValue::new(&mut l.ctx_size).range(512..=131_072).speed(64));
-                ui.end_row();
-                ui.label(self.i18n.t(K::GpuLayers));
-                ui.add(egui::DragValue::new(&mut l.gpu_layers).range(0..=999));
-                ui.end_row();
-            });
-        if find {
-            match find_llama_server() {
-                Some(p) => self.s.local.server_path = p.display().to_string(),
-                None => self.log("llama-server not found"),
-            }
-        }
-        if install {
-            self.install_server();
-        }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            widgets::dot(ui, if running { p.ok } else { p.text3 }, running);
-            ui.label(widgets::muted(
-                ui,
-                self.i18n.t(if running { K::Running } else { K::Stopped }),
-            ));
-            if running {
-                if ui.add(Button::new(self.i18n.t(K::StopServer)).danger()).clicked() {
-                    self.stop_server();
-                }
-            } else if ui.add(Button::new(self.i18n.t(K::StartServer))).clicked() {
-                self.start_server();
-            }
-            if ui.add(Button::new(self.i18n.t(K::UsePlamo)).primary()).clicked() {
-                self.use_plamo();
-            }
-        });
     }
 }

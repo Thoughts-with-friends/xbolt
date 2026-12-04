@@ -1,6 +1,6 @@
 [package]
 name                   = "xbolt_plamo"
-description            = "PLaMo Translate for xbolt: PFML prompts, the PFN model catalog, GGUF downloads, llama-server and in-process llama.cpp."
+description            = "PLaMo Translate for xbolt: PFML prompts, the PFN model catalog, GGUF downloads and in-process llama.cpp."
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true

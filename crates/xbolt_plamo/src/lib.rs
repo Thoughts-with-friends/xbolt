@@ -4,7 +4,6 @@
 //! - [`prompt`]: the prompt of PLaMo 3 Translate (PFML3).
 //! - [`catalog`]: PFN's GGUF files on Hugging Face, and their published quality.
 //! - [`hf`]: listing repositories and resumable downloads.
-//! - [`server`]: translating through llama.cpp's `llama-server`.
 //! - [`engine`] (feature `llama`): llama.cpp in this process.
 //!
 //! # References
@@ -22,12 +21,8 @@ pub mod engine;
 mod error;
 pub mod hf;
 pub mod prompt;
-pub mod server;
 
 pub use self::{
     error::{Error, Result},
     prompt::Request,
 };
-
-/// Whether this build runs models in process (feature `llama`).
-pub const IN_PROCESS: bool = cfg!(feature = "llama");

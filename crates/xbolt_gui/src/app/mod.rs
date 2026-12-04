@@ -53,9 +53,6 @@ enum Msg {
     HfFiles(Result<Vec<xbolt_plamo::catalog::ModelFile>, String>),
     /// Dictionary suggestions of an entry.
     Suggestions(SuggestionKey, Vec<actions::Suggestion>),
-    /// llama.cpp installed: where `llama-server` was found.
-    #[cfg(feature = "plamo")]
-    ServerInstalled(Result<Option<PathBuf>, String>),
 }
 
 /// A running batch translation.
@@ -333,10 +330,7 @@ impl App {
 impl Drop for App {
     fn drop(&mut self) {
         #[cfg(feature = "plamo")]
-        {
-            self.stop_server();
-            xbolt_plamo::engine::set_current(None);
-        }
+        xbolt_plamo::engine::set_current(None);
     }
 }
 
