@@ -153,6 +153,8 @@ pub(crate) struct App {
     scroll_to: Option<usize>,
 
     log: Log,
+    /// The import of a translation being set up.
+    import: Option<actions::ImportDialog>,
     /// A short notice shown over the window: (text, when shown).
     toast: Option<(String, f64)>,
     show_log: Arc<AtomicBool>,
@@ -221,6 +223,7 @@ impl App {
             scroll_to: None,
             log: Log::default(),
             toast: None,
+            import: None,
             show_log,
             log_window,
             show_settings: false,

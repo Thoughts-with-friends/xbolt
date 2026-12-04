@@ -183,6 +183,12 @@ impl App {
             self.save_current(true);
         }
         if ui
+            .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::SaveAll)))
+            .clicked()
+        {
+            self.save_all();
+        }
+        if ui
             .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::CloseAll)))
             .clicked()
         {
@@ -191,16 +197,39 @@ impl App {
         ui.checkbox(&mut self.s.restore_tabs, self.i18n.t(K::RestoreTabs));
         ui.separator();
         if ui
+            .add_enabled(
+                has_doc && self.heuristic.is_none(),
+                egui::Button::new(self.i18n.t(K::ImportTranslation)),
+            )
+            .on_hover_text(self.i18n.t(K::ImportTranslationHover))
+            .clicked()
+        {
+            self.import_translation_dialog(self.cur);
+        }
+        ui.separator();
+        if ui
             .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::ExportSst)))
             .clicked()
         {
-            self.export_dictionary(false);
+            self.export_dictionary(self.cur, false);
         }
         if ui
             .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::ExportXml)))
             .clicked()
         {
-            self.export_dictionary(true);
+            self.export_dictionary(self.cur, true);
+        }
+        if ui
+            .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::ExportAllSst)))
+            .clicked()
+        {
+            self.export_all(false);
+        }
+        if ui
+            .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::ExportAllXml)))
+            .clicked()
+        {
+            self.export_all(true);
         }
     }
 

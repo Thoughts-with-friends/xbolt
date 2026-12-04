@@ -1,4 +1,4 @@
-//! Opening, saving and exporting files.
+//! Opening, saving, exporting and importing files.
 
 use std::path::PathBuf;
 
@@ -12,6 +12,13 @@ use crate::{
     app::{App, DictSource, Msg},
     i18n::K,
 };
+
+/// An import of a translation being set up: the document, the dictionary file, how.
+pub(crate) struct ImportDialog {
+    pub doc: usize,
+    pub path: PathBuf,
+    pub opts: dict::import::ImportOptions,
+}
 
 impl App {
     /// Opens documents; directories and dictionary files go to the dictionary.
@@ -103,9 +110,13 @@ impl App {
 
     /// Saves the current document to its default output, or where the user picks (`ask`).
     pub(crate) fn save_current(&mut self, ask: bool) {
-        let Some(doc) = self.docs.get(self.cur) else { return };
-        let dest = self.s.game(doc.game).dest_lang;
-        let mut out = doc.default_output(&dest);
+        self.save_doc(self.cur, ask);
+    }
+
+    /// Saves document `i` to its default output, or where the user picks (`ask`).
+    pub(crate) fn save_doc(&mut self, i: usize, ask: bool) {
+        let Some(doc) = self.docs.get(i) else { return };
+        let mut out = doc.default_output(&self.s.game(doc.game).dest_lang);
         if ask {
             let mut d = rfd::FileDialog::new();
             if let Some(dir) = out.parent() {
@@ -119,20 +130,46 @@ impl App {
                 None => return,
             }
         }
-        // Saving reads the whole document: do it here (it is fast) to avoid cloning it.
-        let r = doc.save_with(&out, &dest, &self.s.backup).map_err(|e| e.to_string());
-        if let Ok(r) = &r {
-            for b in &r.backups {
-                self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
-            }
-        }
-        let _ = self.tx.send(Msg::Saved(r.map(|r| r.written)));
+        let r = self.write_doc(i, &out);
+        let _ = self.tx.send(Msg::Saved(r));
         self.busy += 1;
     }
 
-    /// Exports the current document's pairs as an xTranslator dictionary.
-    pub(crate) fn export_dictionary(&mut self, xml: bool) {
-        let Some(doc) = self.docs.get(self.cur) else { return };
+    /// Writes document `i` to `out`, after the backup of the settings.
+    fn write_doc(&self, i: usize, out: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+        let doc = &self.docs[i];
+        let dest = self.s.game(doc.game).dest_lang;
+        // Saving reads the whole document: do it here (it is fast) to avoid cloning it.
+        let r = doc.save_with(out, &dest, &self.s.backup).map_err(|e| e.to_string())?;
+        for b in &r.backups {
+            self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
+        }
+        Ok(r.written)
+    }
+
+    /// Saves every document to its default output.
+    pub(crate) fn save_all(&mut self) {
+        let mut saved = 0;
+        for i in 0..self.docs.len() {
+            let doc = &self.docs[i];
+            let out = doc.default_output(&self.s.game(doc.game).dest_lang);
+            match self.write_doc(i, &out) {
+                Ok(paths) => {
+                    for p in paths {
+                        self.log(format!("{}: {}", self.t(K::Saved), p.display()));
+                    }
+                    saved += 1;
+                }
+                Err(e) => self.log(e),
+            }
+        }
+        self.notify(format!("{}: {saved}/{}", self.t(K::SaveAll), self.docs.len()));
+    }
+
+    /// The pairs of document `i` as an xTranslator dictionary (`.xml` or
+    /// `.sst`), and its usual file name: `<name>_<source>_<dest>.<ext>`.
+    fn dictionary_of(&self, i: usize, xml: bool) -> (String, Vec<u8>, usize) {
+        let doc = &self.docs[i];
         let stem = doc
             .path
             .file_stem()
@@ -141,13 +178,6 @@ impl App {
         let gs = self.s.game(doc.game);
         let (src, dst) = (&gs.source_lang, &gs.dest_lang);
         let ext = if xml { "xml" } else { "sst" };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(format!("{stem}_{src}_{dst}.{ext}"))
-            .add_filter(ext, &[ext])
-            .save_file()
-        else {
-            return;
-        };
         let entries = Dictionary::entries_from(&doc.entries);
         let bytes = if xml {
             let p = dict::xml::XmlParams {
@@ -159,16 +189,113 @@ impl App {
         } else {
             dict::sst::to_bytes(&entries)
         };
+        (format!("{stem}_{src}_{dst}.{ext}"), bytes, entries.len())
+    }
+
+    /// Exports the pairs of document `i` as an xTranslator dictionary.
+    pub(crate) fn export_dictionary(&mut self, i: usize, xml: bool) {
+        if i >= self.docs.len() {
+            return;
+        }
+        let (name, bytes, n) = self.dictionary_of(i, xml);
+        let ext = if xml { "xml" } else { "sst" };
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&name)
+            .add_filter(ext, &[ext])
+            .save_file()
+        else {
+            return;
+        };
         match std::fs::write(&path, bytes) {
-            Ok(()) => self.log(format!(
-                "{} {} ({} {})",
-                self.t(K::Done),
+            Ok(()) => self.notify(format!(
+                "{}: {} ({n} {})",
+                self.t(K::Exported),
                 path.display(),
-                entries.len(),
                 self.t(K::DictionaryEntries)
             )),
             Err(e) => self.log(format!("{}: {e}", path.display())),
         }
+    }
+
+    /// Exports the pairs of every document into a folder the user picks.
+    pub(crate) fn export_all(&mut self, xml: bool) {
+        if self.docs.is_empty() {
+            return;
+        }
+        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+            return;
+        };
+        let mut done = 0;
+        for i in 0..self.docs.len() {
+            let (name, bytes, n) = self.dictionary_of(i, xml);
+            let path = dir.join(name);
+            match std::fs::write(&path, bytes) {
+                Ok(()) => {
+                    self.log(format!(
+                        "{}: {} ({n} {})",
+                        self.t(K::Exported),
+                        path.display(),
+                        self.t(K::DictionaryEntries)
+                    ));
+                    done += 1;
+                }
+                Err(e) => self.log(format!("{}: {e}", path.display())),
+            }
+        }
+        self.notify(format!(
+            "{}: {done}/{} → {}",
+            self.t(K::Exported),
+            self.docs.len(),
+            dir.display()
+        ));
+    }
+
+    /// Asks for a dictionary file to import into document `i` (see [`ImportDialog`]).
+    pub(crate) fn import_translation_dialog(&mut self, i: usize) {
+        if i >= self.docs.len() || self.heuristic.is_some() {
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("xTranslator / ESP-ESM Translator", &["sst", "xml", "eet"])
+            .pick_file()
+        else {
+            return;
+        };
+        self.import = Some(ImportDialog {
+            doc: i,
+            path,
+            opts: dict::import::ImportOptions {
+                mode: self.s.import_mode,
+                ..Default::default()
+            },
+        });
+    }
+
+    /// Runs the import the dialog set up.
+    pub(crate) fn import_translation(&mut self, d: ImportDialog) {
+        self.s.import_mode = d.opts.mode;
+        let Some(doc) = self.docs.get_mut(d.doc) else { return };
+        let pairs = match dict::read_file(&d.path) {
+            Ok((p, _)) => p,
+            Err(e) => {
+                self.notify(e.to_string());
+                return;
+            }
+        };
+        let r = dict::import::import(&mut doc.entries, &pairs, d.opts);
+        self.generation += 1;
+        self.notify(format!(
+            "{} — {}: {} {} ({} {})",
+            self.t(K::Import),
+            d.path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            r.applied,
+            self.t(K::Applied),
+            r.unused,
+            self.t(K::Unused)
+        ));
     }
 
     /// Closes document `i`.

@@ -340,6 +340,8 @@ pub(crate) struct Settings {
     /// Reopen the tabs of the last session.
     pub restore_tabs: bool,
     pub sort: TableSort,
+    /// How the last import of a translation matched strings.
+    pub import_mode: xbolt_core::dict::import::ImportMode,
     /// The least similarity (%) of a dictionary pair heuristic translation uses.
     pub heuristic_min: u8,
     /// What a save keeps of the files it overwrites.
@@ -375,6 +377,7 @@ impl Default for Settings {
             sort: TableSort::default(),
             backup: xbolt_core::Backup::default(),
             heuristic_min: 70,
+            import_mode: xbolt_core::dict::import::ImportMode::default(),
             source_lang: None,
             dest_lang: None,
             dict_dirs: None,

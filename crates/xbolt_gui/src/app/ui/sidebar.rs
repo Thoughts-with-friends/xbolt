@@ -34,7 +34,8 @@ impl App {
                 }
                 let mut select = None;
                 let mut close = None;
-                let mut save = None;
+                // A file's context menu action: (file, action).
+                let mut action: Option<(usize, FileAction)> = None;
                 let mut mode = None;
                 egui::ScrollArea::vertical()
                     .id_salt("docs")
@@ -65,9 +66,20 @@ impl App {
                                         }
                                     }
                                 });
-                                if ui.button(self.i18n.t(K::Save)).clicked() {
-                                    save = Some(i);
+                                ui.separator();
+                                let heuristic = self.heuristic.is_some();
+                                for (a, k, enabled) in [
+                                    (FileAction::Save, K::Save, true),
+                                    (FileAction::SaveAs, K::SaveAs, true),
+                                    (FileAction::Import, K::ImportTranslation, !heuristic),
+                                    (FileAction::ExportSst, K::ExportSst, true),
+                                    (FileAction::ExportXml, K::ExportXml, true),
+                                ] {
+                                    if ui.add_enabled(enabled, egui::Button::new(self.i18n.t(k))).clicked() {
+                                        action = Some((i, a));
+                                    }
                                 }
+                                ui.separator();
                                 if ui.button(self.i18n.t(K::Close)).clicked() {
                                     close = Some(i);
                                 }
@@ -77,12 +89,17 @@ impl App {
                 if let Some((i, g)) = mode {
                     self.set_doc_game(i, g);
                 }
-                if let Some(i) = select.or(save) {
+                if let Some(i) = select {
                     self.cur = i;
                     self.selected = None;
                 }
-                if save.is_some() {
-                    self.save_current(false);
+                match action {
+                    Some((i, FileAction::Save)) => self.save_doc(i, false),
+                    Some((i, FileAction::SaveAs)) => self.save_doc(i, true),
+                    Some((i, FileAction::Import)) => self.import_translation_dialog(i),
+                    Some((i, FileAction::ExportSst)) => self.export_dictionary(i, false),
+                    Some((i, FileAction::ExportXml)) => self.export_dictionary(i, true),
+                    None => {}
                 }
                 if let Some(i) = close {
                     self.close_doc(i);
@@ -157,4 +174,14 @@ impl App {
                     });
             });
     }
+}
+
+/// What a file's context menu asked for.
+#[derive(Clone, Copy)]
+enum FileAction {
+    Save,
+    SaveAs,
+    Import,
+    ExportSst,
+    ExportXml,
 }
