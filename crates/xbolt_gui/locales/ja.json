@@ -138,6 +138,8 @@
   "max_chars": "1リクエストの文字数",
   "max_items": "1リクエストの文字列数",
   "max_tokens": "最大出力トークン",
+  "mcm_overwrite_source": "MCM: 原文の言語のファイルも上書きする",
+  "mcm_overwrite_source_hover": "MyMod_english.txt の保存では、日本語のゲームが読む MyMod_japanese.txt を作る。これをオンにすると MyMod_english.txt にも訳を上書きする（先にバックアップ）。英語で動かすゲーム向け。",
   "min_interval": "最小間隔 (ms)",
   "mode": "モード",
   "mode_hover": "このファイルのゲーム。辞書・文字コード・Strings のファイル名が変わります。次に開くファイルにも使われます。",

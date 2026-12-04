@@ -376,24 +376,22 @@ impl Document {
         self.entries.iter().filter(|e| e.status.is_done()).count()
     }
 
-    /// Where [`Self::save`] writes by default.
+    /// Where [`Self::save`] writes by default: over the file itself, so the
+    /// translation is used at once (a save over the file backs it up first,
+    /// see [`Self::save_with`]); except the files the game picks by language.
     ///
-    /// - localized plugin: the plugin itself (string tables go to `Strings/`)
-    /// - plugin, script: `translated/<name>` next to the file, so the original stays
-    /// - text, string table: the name with the language suffix replaced
+    /// - plugin, script, plain text: the file itself (a localized plugin's
+    ///   string tables go to `Strings/`)
+    /// - MCM text, string table: the name with the language suffix replaced
     pub fn default_output(&self, dest_lang: &str) -> PathBuf {
-        let dir = self.path.parent().unwrap_or(Path::new(""));
         match self.kind {
-            DocKind::Plugin { localized: true } => self.path.clone(),
-            DocKind::Plugin { localized: false } | DocKind::Psc | DocKind::Pex => {
-                dir.join("translated").join(self.path.file_name().unwrap_or_default())
-            }
+            DocKind::Plugin { .. } | DocKind::Psc | DocKind::Pex | DocKind::Text(TextKind::Lines) => self.path.clone(),
             DocKind::Strings => text::translated_path(
                 &self.path,
                 &self.game.file_lang(&self.source_lang),
                 &self.game.file_lang(dest_lang),
             ),
-            DocKind::Text(_) => text::translated_path(&self.path, &self.source_lang, dest_lang),
+            DocKind::Text(TextKind::Mcm) => text::translated_path(&self.path, &self.source_lang, dest_lang),
         }
     }
 
@@ -484,9 +482,16 @@ impl Document {
 
     /// [`Self::save`], backing up each file it overwrites first.
     ///
+    /// A save over the opened file always keeps a backup: with backups off,
+    /// one beside it ([`Backup::Beside`], made once: the original).
+    ///
     /// # Errors
     /// When a backup or writing fails (nothing is written without its backup).
     pub fn save_with(&self, out: &Path, dest_lang: &str, backup: &Backup) -> Result<SaveReport> {
+        let backup = match backup {
+            Backup::Off if out == self.path => &Backup::Beside,
+            b => b,
+        };
         let enc = match self.save_encoding.and_then(TextEncoding::code_page) {
             Some(e) => Encoding {
                 primary: e,
@@ -591,6 +596,36 @@ impl Document {
 mod tests {
     use super::*;
     use crate::Status;
+
+    #[test]
+    fn saving_over_the_file_keeps_the_original() {
+        let dir = std::env::temp_dir().join(format!("xbolt_over_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("notes.txt");
+        std::fs::write(
+            &path, "Hello
+",
+        )
+        .unwrap();
+        let mut doc = Document::open(&path, crate::Game::SkyrimSE, "english").unwrap();
+        assert_eq!(doc.default_output("japanese"), path);
+        doc.entries[0].set_translation("こんにちは", Status::Translated);
+        for _ in 0..2 {
+            let report = doc.save(&path, "japanese").unwrap();
+            assert_eq!(report.written, std::slice::from_ref(&path));
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "こんにちは
+"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("notes.txt.bak")).unwrap(),
+            "Hello
+"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn mcm_document_round_trip() {

@@ -356,6 +356,9 @@ pub(crate) struct Settings {
     pub heuristic_min: u8,
     /// What a save keeps of the files it overwrites.
     pub backup: xbolt_core::Backup,
+    /// MCM translations: also write over the source-language file
+    /// (`MyMod_english.txt`), for a game run in that language.
+    pub mcm_overwrite_source: bool,
     /// Before modes, these were shared by all games: read once into the mode's settings.
     #[serde(skip_serializing)]
     source_lang: Option<String>,
@@ -386,6 +389,7 @@ impl Default for Settings {
             restore_tabs: true,
             sort: TableSort::default(),
             backup: xbolt_core::Backup::default(),
+            mcm_overwrite_source: false,
             heuristic_min: 70,
             import_mode: xbolt_core::dict::import::ImportMode::default(),
             source_lang: None,

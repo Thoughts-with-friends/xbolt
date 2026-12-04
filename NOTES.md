@@ -57,6 +57,13 @@ studied from an installation and its files. No code is taken from it.
   - otherwise by similarity (Levenshtein), down to a minimum set in the settings
     (70% by default)
   - anything below 100% is marked "to review"
+- **Where a save writes:** over the opened file, so the translation is used at
+  once (plugins, scripts, plain texts). MCM texts and string tables are read
+  by the game in its language, so they go to the file of the destination
+  language (`MyMod_japanese.txt`), as xTranslator does; an option also writes
+  MCM texts over the source-language file. A save over the opened file is
+  always backed up: with backups off, `file.bak` beside it is made once,
+  keeping the original.
 - **Backup before saving:** xTranslator's "Backup esp/esm" options:
   - simple mode (rename and save), which xbolt does as `file.esp.bak`, made once
   - advanced mode (a backup folder), which xbolt does as

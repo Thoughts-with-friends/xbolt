@@ -211,6 +211,11 @@ impl App {
 
         widgets::section_title(ui, i18n.t(K::BackupTitle));
         backup_ui(ui, &mut self.s.backup, i18n);
+        ui.add(Switch::new(
+            &mut self.s.mcm_overwrite_source,
+            i18n.t(K::McmOverwriteSource),
+        ))
+        .on_hover_text(i18n.t(K::McmOverwriteSourceHover));
         widgets::section_separator(ui);
 
         widgets::section_title(ui, i18n.t(K::GlossaryTitle));

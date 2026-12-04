@@ -261,6 +261,8 @@ keys! {
     Automatic => "Automatic",
     FixedMcm => "MCM translations are always saved as UTF-16LE: the game reads no other encoding.",
     FixedPex => "Compiled scripts (.pex) are saved with their strings in Windows-1252 (UTF-8 where it has no character): the .pex writer supports no other encoding.",
+    McmOverwriteSource => "MCM: also overwrite the source-language file",
+    McmOverwriteSourceHover => "Saving MyMod_english.txt writes MyMod_japanese.txt, which a game in Japanese reads; this also writes the translation over MyMod_english.txt (backed up first), for a game run in English.",
 }
 
 /// The loaded GUI translation.
