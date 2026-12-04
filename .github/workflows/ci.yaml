@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  lint:
+    name: Lint and test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked
+      - run: cargo test --workspace --locked
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: lint
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            features: ""
+          # PLaMo 3 Translate built in (llama.cpp on the CPU): needs CMake and libclang,
+          # both on the runner.
+          - name: plamo
+            features: plamo
+    steps:
+      # llama.cpp, a submodule of llama-cpp-rs, has paths over 260 characters.
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - name: Clippy
+        if: matrix.features != ''
+        run: cargo clippy -p xbolt_gui --all-targets --locked --features "${{ matrix.features }}"
+      - name: Build
+        run: cargo build -p xbolt_gui --release --locked --features "${{ matrix.features }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xbolt-${{ matrix.name }}-windows-x64
+          path: |
+            target/release/xbolt.exe
+            LICENSE*
+            README.md
+          if-no-files-found: error
