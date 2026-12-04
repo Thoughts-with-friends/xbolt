@@ -282,9 +282,9 @@ impl Dictionary {
         self.markup.get_or_init(|| {
             let mut idx: HashMap<String, Vec<u32>> = HashMap::new();
             for (i, e) in self.entries.iter().enumerate() {
-                if markup::has_markup(&e.source) {
+                if let Some(key) = markup::markup_key(&e.source) {
                     #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
-                    idx.entry(markup::plain_key(&e.source)).or_default().push(i as u32);
+                    idx.entry(key).or_default().push(i as u32);
                 }
             }
             idx
@@ -294,10 +294,7 @@ impl Dictionary {
     /// A pair with the same words as `source` (a text with tags) in other
     /// markup; one of the same record and field first.
     pub fn lookup_markup(&self, source: &str, record: Option<(Sig, Sig)>) -> Option<&DictEntry> {
-        if !markup::has_markup(source) {
-            return None;
-        }
-        let ids = self.markup_index().get(&markup::plain_key(source))?;
+        let ids = self.markup_index().get(&markup::markup_key(source)?)?;
         let same = |e: &DictEntry| record.is_some_and(|(r, f)| e.record == Some(r.0) && e.field == Some(f.0));
         let entries = ids.iter().map(|&i| &self.entries[i as usize]);
         entries.clone().find(|e| same(e)).or_else(|| entries.clone().next())

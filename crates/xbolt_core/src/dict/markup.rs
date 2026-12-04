@@ -35,6 +35,17 @@ pub fn plain_key(s: &str) -> String {
     out
 }
 
+/// The key `s` is matched by its words: [`plain_key`], for a text with tags
+/// and words. A text of tags only (a book of pictures) has none: all of them
+/// would match each other.
+pub fn markup_key(s: &str) -> Option<String> {
+    if !has_markup(s) {
+        return None;
+    }
+    let key = plain_key(s);
+    key.chars().any(char::is_alphanumeric).then_some(key)
+}
+
 /// The tags of `s`, in order.
 pub fn tags(s: &str) -> Vec<&str> {
     let mut out = Vec::new();
@@ -96,7 +107,13 @@ impl TagMap {
         let mut prefixes: HashMap<String, usize> = HashMap::new();
         for (from, to) in pairs {
             let (a, b) = (tags(from), tags(to));
-            if a.len() != b.len() {
+            // Paired in order: only texts whose tags line up, as far as
+            // can be told (as many, images where images are).
+            let aligned = a.len() == b.len()
+                && a.iter()
+                    .zip(&b)
+                    .all(|(x, y)| img_src(x).is_some() == img_src(y).is_some());
+            if !aligned {
                 continue;
             }
             for (x, y) in a.into_iter().zip(b) {
@@ -222,6 +239,8 @@ mod tests {
         assert_eq!(plain_key(OLD), plain_key(NEW));
         assert_eq!(plain_key("<b>A b</b>"), "ab");
         assert!(has_markup(OLD) && !has_markup("a < b"));
+        assert_eq!(markup_key("<br><IMG src=\"a.dds\"> _<br>"), None);
+        assert_eq!(markup_key("<br>Ab"), Some("ab".into()));
     }
 
     #[test]
@@ -232,6 +251,12 @@ mod tests {
             m.convert(dest),
             "<font face='$SkyrimBooks'><br>\n宵の明星<br>\n<img src='img://textures/tes4/menus/Book/fancy_font/t_52x61.dds' width=52 height=61>冬の陽。<br><img src='img://textures/tes4/menus/Book/other.dds' width=10 height=20>終わり。"
         );
+    }
+
+    #[test]
+    fn ignores_misaligned_tags() {
+        let m = TagMap::learn([("<IMG src=\"Book/a.dds\"><HR>", "<BR><HR>")]);
+        assert!(m.is_empty());
     }
 
     #[test]
