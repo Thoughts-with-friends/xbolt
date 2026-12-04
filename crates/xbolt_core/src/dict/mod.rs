@@ -8,6 +8,7 @@
 pub mod eet;
 pub mod heuristic;
 pub mod import;
+pub mod markup;
 pub mod sst;
 pub mod vocabulary;
 pub mod xml;
@@ -89,6 +90,9 @@ pub struct Dictionary {
     words: std::sync::OnceLock<heuristic::WordIndex>,
     /// Source with numbers masked → entries with numbers, built on first use.
     numbers: std::sync::OnceLock<heuristic::NumberIndex>,
+    /// Source without tags and whitespace ([`markup::plain_key`]) → entries
+    /// with tags, built on first use.
+    markup: std::sync::OnceLock<HashMap<String, Vec<u32>>>,
     pub files: Vec<DictFile>,
 }
 
@@ -227,6 +231,7 @@ impl Dictionary {
     pub fn extend(&mut self, entries: impl IntoIterator<Item = DictEntry>) {
         self.words = std::sync::OnceLock::new();
         self.numbers = std::sync::OnceLock::new();
+        self.markup = std::sync::OnceLock::new();
         for e in entries {
             #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
             let i = self.entries.len() as u32;
@@ -273,22 +278,82 @@ impl Dictionary {
         self.candidates(source, record).into_iter().next()
     }
 
+    fn markup_index(&self) -> &HashMap<String, Vec<u32>> {
+        self.markup.get_or_init(|| {
+            let mut idx: HashMap<String, Vec<u32>> = HashMap::new();
+            for (i, e) in self.entries.iter().enumerate() {
+                if markup::has_markup(&e.source) {
+                    #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
+                    idx.entry(markup::plain_key(&e.source)).or_default().push(i as u32);
+                }
+            }
+            idx
+        })
+    }
+
+    /// A pair with the same words as `source` (a text with tags) in other
+    /// markup; one of the same record and field first.
+    pub fn lookup_markup(&self, source: &str, record: Option<(Sig, Sig)>) -> Option<&DictEntry> {
+        if !markup::has_markup(source) {
+            return None;
+        }
+        let ids = self.markup_index().get(&markup::plain_key(source))?;
+        let same = |e: &DictEntry| record.is_some_and(|(r, f)| e.record == Some(r.0) && e.field == Some(f.0));
+        let entries = ids.iter().map(|&i| &self.entries[i as usize]);
+        entries.clone().find(|e| same(e)).or_else(|| entries.clone().next())
+    }
+
+    /// Which tags of this dictionary became which in texts with tags (and
+    /// no exact match) of a document: see [`markup::TagMap`].
+    pub fn learn_tags<'a>(&self, sources: impl IntoIterator<Item = (&'a str, Option<(Sig, Sig)>)>) -> markup::TagMap {
+        let pairs: Vec<(&str, &str)> = sources
+            .into_iter()
+            .filter(|(s, r)| markup::has_markup(s) && self.lookup(s, *r).is_none())
+            .filter_map(|(s, r)| self.lookup_markup(s, r).map(|d| (d.source.as_str(), s)))
+            .collect();
+        markup::TagMap::learn(pairs)
+    }
+
+    /// The translation of `source` from an exact match, or else from a pair
+    /// with the same words in other markup (then with the document's tags),
+    /// fitted by `adapt`; and whether it came by markup.
+    pub fn translation(
+        &self,
+        source: &str,
+        record: Option<(Sig, Sig)>,
+        adapt: &markup::Adapt,
+    ) -> Option<(String, Status, bool)> {
+        if let Some(d) = self.lookup(source, record) {
+            let status = if d.params.0 & Params::INCOMPLETE != 0 {
+                Status::Partial
+            } else {
+                Status::Translated
+            };
+            return Some((
+                adapt.text(&adapt_case(source, &d.source, &d.dest), source, false),
+                status,
+                false,
+            ));
+        }
+        let d = self.lookup_markup(source, record)?;
+        Some((adapt.text(&d.dest, source, true), Status::Partial, true))
+    }
+
     /// Translates open, untranslated entries (all open entries when `overwrite`)
-    /// that have an exact match. Returns the number of entries changed.
-    pub fn apply(&self, entries: &mut [Entry], overwrite: bool) -> usize {
+    /// that have an exact match, or a match ignoring markup (see
+    /// [`Self::translation`]; those to review). Returns the number of entries changed.
+    pub fn apply(&self, entries: &mut [Entry], overwrite: bool, adapt: &markup::Adapt) -> usize {
         entries
             .par_iter_mut()
             .filter(|e| e.is_open() && (overwrite || e.status == Status::Untranslated))
             .map(|e| {
-                let Some(d) = self.lookup(&e.source, e.record) else {
+                let Some((dest, status, by_markup)) = self.translation(&e.source, e.record, adapt) else {
                     return 0;
                 };
-                let status = if d.params.0 & Params::INCOMPLETE != 0 {
-                    Status::Partial
-                } else {
-                    Status::Translated
-                };
-                e.set_translation(adapt_case(&e.source, &d.source, &d.dest), status);
+                e.set_translation(dest, status);
+                if by_markup {
+                    e.match_percent = Some(markup::MARKUP_PERCENT);
+                }
                 1
             })
             .sum()
@@ -463,7 +528,7 @@ mod tests {
             Entry::new("Dragonborn", "c"),
         ];
         entries[2].status = Status::Locked;
-        assert_eq!(d.apply(&mut entries, false), 1);
+        assert_eq!(d.apply(&mut entries, false, &markup::Adapt::default()), 1);
         assert_eq!(entries[0].dest, "ホワイトラン");
         assert_eq!(entries[0].status, Status::Translated);
         assert_eq!(entries[2].dest, "Dragonborn");

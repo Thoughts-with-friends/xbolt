@@ -268,22 +268,28 @@ impl Dictionary {
         source: &str,
         record: Option<(xbolt_esp::Sig, xbolt_esp::Sig)>,
         min_score: f32,
+        adapt: &super::markup::Adapt,
     ) -> Option<HeuristicMatch> {
         if source.trim().is_empty() {
             return None;
         }
-        if let Some(e) = self.lookup(source, record) {
-            return Some(HeuristicMatch {
-                dest: e.dest.clone(),
-                score: 1.0,
-            });
+        if let Some((dest, _, by_markup)) = self.translation(source, record, adapt) {
+            let score = if by_markup {
+                f32::from(super::markup::MARKUP_PERCENT) / 100.0
+            } else {
+                1.0
+            };
+            return Some(HeuristicMatch { dest, score });
         }
         if let Some((_, dest)) = self.numbers_match(source) {
-            return Some(HeuristicMatch { dest, score: 0.99 });
+            return Some(HeuristicMatch {
+                dest: adapt.text(&dest, source, false),
+                score: 0.99,
+            });
         }
         let best = self.similar(source, 1, min_score).into_iter().next()?;
         Some(HeuristicMatch {
-            dest: best.dest,
+            dest: adapt.text(&best.dest, source, false),
             score: best.score,
         })
     }
@@ -350,18 +356,20 @@ impl Dictionary {
 
     /// Translates open, untranslated entries with [`Self::heuristic_translation`].
     /// Returns the number of entries changed.
-    pub fn apply_heuristic(&self, entries: &mut [Entry], min_score: f32) -> usize {
+    pub fn apply_heuristic(&self, entries: &mut [Entry], min_score: f32, adapt: &super::markup::Adapt) -> usize {
         self.warm();
         entries
             .par_iter_mut()
             .filter(|e| e.is_open() && e.status == Status::Untranslated)
-            .map(|e| match self.heuristic_translation(&e.source, e.record, min_score) {
-                Some(m) => {
-                    m.apply(e);
-                    1
-                }
-                None => 0,
-            })
+            .map(
+                |e| match self.heuristic_translation(&e.source, e.record, min_score, adapt) {
+                    Some(m) => {
+                        m.apply(e);
+                        1
+                    }
+                    None => 0,
+                },
+            )
             .sum()
     }
 }
@@ -416,7 +424,10 @@ mod tests {
             Entry::new("Iron Sword of Burning", ""),
             Entry::new("Something else entirely", ""),
         ];
-        assert_eq!(d.apply_heuristic(&mut entries, 0.7), 3);
+        assert_eq!(
+            d.apply_heuristic(&mut entries, 0.7, &super::super::markup::Adapt::default()),
+            3
+        );
         assert_eq!(entries[0].dest, "1秒間、3ポイントの炎ダメージを与える。");
         assert_eq!(entries[0].status, Status::Partial);
         assert_eq!(entries[0].match_percent, Some(99));
