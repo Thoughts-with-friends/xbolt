@@ -1,0 +1,129 @@
+# Notes
+
+Background for working on xbolt: what it was built from, what the file
+formats are, and the decisions behind it. File formats are described in full in
+the doc comment of the module that reads them; this file points there.
+
+## Licensing
+
+- xbolt is `MIT OR Apache-2.0` (`LICENSES/`).
+- No GPL code is copied in. (d-merge's GUI, which xbolt's UI conventions resemble,
+  is GPL: only ideas are shared, no code.)
+- A file holding code adapted from someone else's project starts with
+  `SPDX-License-Identifier` and `SPDX-FileCopyrightText` lines naming the
+  origin, and the project's license is carried in a `NOTICE.md` next to it.
+  Files of xbolt's own (or of the same author's projects) carry no SPDX header.
+- Translation models, dictionaries and game files are never part of the
+  repository or the release archives.
+
+## References
+
+### xTranslator
+
+The tool xbolt reimplements (by McGuffin). Its behaviour and file formats were
+studied from an installation and its files. No code is taken from it.
+
+- **Modes:** one per game (Skyrim LE, Skyrim SE/AE, Fallout 4, Fallout 76,
+  Fallout NV, Starfield). Each mode has its own string encodings, string-table
+  names and dictionaries. See `xbolt_core::game`.
+- **Installation layout**, read by the importer (`xbolt_core::xtranslator`):
+  - `UserDictionaries/<game>/*.sst, *.xml`
+  - `Cache/<game>/*.cache`
+  - `Data/<game>/vocabulary.txt`
+  - `UserPrefs/<game>/prefs.ini`
+  - `UserPrefs/commonPrefs.ini`
+  - `UserPrefs/commonApiPrefs.ini` (holds API keys: never print or log it)
+- **Formats:**
+  - `.sst` dictionaries, versions 1 to 8: `xbolt_core::dict::sst`
+  - XML dictionaries (`SSTXMLRessources`): `xbolt_core::dict::xml`
+  - vocabulary caches (`SST2`): `xbolt_core::dict::vocabulary`
+- **Statuses:** untranslated, translated, machine, partial ("to review"),
+  validated, locked. They match xTranslator's flags.
+- **Heuristic translation:** fills untranslated strings from dictionary pairs
+  that differ in numbers only. Results are marked "to review". Exact matches are
+  left to "Apply dictionary".
+- **Backup before saving:** xTranslator's "Backup esp/esm" options:
+  - simple mode (rename and save), which xbolt does as `file.esp.bak`, made once
+  - advanced mode (a backup folder), which xbolt does as
+    `<folder>/file.esp.<UTC time>.bak`, keeping the newest N
+  - See `xbolt_core::Backup`.
+
+### ESP-ESM Translator
+
+The `BDD/*.eet` dictionaries.
+
+- The format is documented in `xbolt_core::dict::eet` (`EET_` header, then
+  `LINE` records of six length-prefixed UTF-8 strings).
+- The file name gives the game and the languages: `BDD_SkyrimSE_EN-JA.eet`.
+- `BDDOT_*` files are text-only, with no record or field.
+- Files for games without a mode (Oblivion, Morrowind, Fallout 3) are skipped
+  when a folder is loaded.
+- Checked against its shipped files: about 85k pairs for Skyrim SE and 183k for
+  Starfield.
+
+### plamo-translate-desktop
+
+[tanakh/plamo-translate-desktop](https://github.com/tanakh/plamo-translate-desktop),
+commit `3d69a11`, by Hideyuki Tanaka, under MIT OR Apache-2.0 (used under MIT).
+
+- It is the base of the PLaMo 3 support: the PFML3 prompt, the llama.cpp
+  worker, model discovery and the quality table.
+- What went where is listed in `crates/xbolt_plamo/NOTICE.md`.
+- The prompt format and quality figures originally come from Preferred Networks'
+  model cards on Hugging Face: `pfnet/plamo-3-translate-{0.8b,2b,8b,31b}` and
+  their `-GGUF` repositories.
+- xbolt supports PLaMo 3 only. PLaMo 2 was dropped on purpose.
+
+### llama-cpp-rs
+
+The `llama-cpp-2` crate is pinned to a git revision of
+[utilityai/llama-cpp-rs](https://github.com/utilityai/llama-cpp-rs). The
+crates.io release vendors a llama.cpp without the `plamo3` tokenizer.
+
+Building it needs CMake, a C++ compiler and libclang:
+
+- On Windows with Visual Studio, put its CMake on `PATH` and set
+  `LIBCLANG_PATH` to its `VC/Tools/Llvm/x64/bin`.
+- llama.cpp, a submodule of llama-cpp-rs, has paths longer than 260
+  characters. Run `git config --global core.longpaths true`, and keep
+  `git-fetch-with-cli` (`.cargo/config.toml`).
+
+### Same author's projects
+
+- **serde_bsa** of
+  [serde-hkx-enhanced](https://github.com/SARDONYX-sard/serde-hkx-enhanced)
+  (commit `8558e88`) is the base of `xbolt_bsa`'s BSA reader and `DataDir`,
+  relicensed MIT OR Apache-2.0 for xbolt. The BA2 reader is new. The formats
+  are described on UESP:
+  [Skyrim](https://en.uesp.net/wiki/Skyrim_Mod:Archive_File_Format),
+  [Fallout 4](https://en.uesp.net/wiki/Fallout4_Mod:Archive_File_Format).
+- **[papyrus_analyzer](https://github.com/SARDONYX-sard/papyrus_analyzer)**
+  provides `papyrus_lexer` and `papyrus_pex`, used for `.psc` and `.pex`
+  strings (`xbolt_core::papyrus`).
+- **d-merge** is the model for the CI shape: lint, test with nextest, build
+  artifacts per platform, and release.
+- **wheeler_re** is the model for:
+  - actions pinned with `gh actions-lock` (`.github/workflows/actions.lock`,
+    verified in CI)
+  - local actions referenced as `$/.github/actions/...`
+  - Rust installed with plain `rustup`
+
+## Decisions
+
+- **Settings:** stored in `./.xbolt/settings.json`, relative to the working
+  directory.
+- **Background work:** long work (dictionary loading, suggestions,
+  heuristics, translation) runs off the UI thread.
+  - Dictionaries of xTranslator's size (hundreds of thousands of pairs) build
+    their word and number indexes in the background right after loading.
+    Building them on the UI thread froze the window.
+- **Encodings:**
+  - Plugins are decoded per string: UTF-8 with a code-page fallback.
+  - Text files are detected by BOM, then UTF-8, then the game's code page.
+  - The encoding can be forced per file (status bar), and the forced encoding
+    is also used to save.
+  - MCM `.txt` files are always written as UTF-16LE, the only encoding the game
+    reads for them.
+- **Windows executable:** the icon and version information are embedded with
+  `winresource` (`crates/xbolt_gui/build.rs`, `assets/icon.ico`). The icon is
+  drawn in `assets/icon.svg`. `icon-256.png` and `icon.ico` are rendered from it.
