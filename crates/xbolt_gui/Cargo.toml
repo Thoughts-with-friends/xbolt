@@ -7,6 +7,8 @@ edition.workspace      = true
 license.workspace      = true
 rust-version.workspace = true
 
+build                  = "build.rs"
+
 [[bin]]
 name = "xbolt"
 path = "src/main.rs"
@@ -35,6 +37,9 @@ xbolt_core.workspace      = true
 xbolt_plamo.workspace     = true
 xbolt_translate.workspace = true
 window-vibrancy.workspace = true
+
+[build-dependencies]
+winresource.workspace = true
 
 [lints]
 workspace = true
