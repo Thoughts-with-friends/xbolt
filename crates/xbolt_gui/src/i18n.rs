@@ -254,8 +254,6 @@ keys! {
     Replacements => "Replacements in dictionary translations",
     ReplacementsHover => "Applied in order to every translation taken from a dictionary (apply, heuristic), outside tags.",
     AddReplacement => "+ Replacement",
-    PresetOblivionJa => "Japanese Oblivion spacing",
-    PresetOblivionJaHover => "Japanese Oblivion writes spaces as underscores: __ → full-width space, _ → space.",
 }
 
 /// The loaded GUI translation.

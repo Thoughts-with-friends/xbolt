@@ -94,10 +94,10 @@ from the document's books the dictionary has. With it, 505 of the 578 books get
 a translation, marked "to review" (translators often re-wrapped lines, so the
 `<br>` count can differ).
 
-Japanese Oblivion writes spaces as `__` (full-width) and `_`. Each mode has
-replacement rules for dictionary translations, applied outside tags (image
-paths have underscores); the settings have a preset for this. They are not on
-by default: `_` is part of MCM keys such as `$MCM_Key`.
+Each mode has replacement rules for dictionary translations, applied in
+order outside tags (image paths have underscores): for a dictionary whose
+spelling differs from the document's, such as a translation writing spaces as
+`__` and `_`. None are set by default.
 
 ### plamo-translate-desktop
 

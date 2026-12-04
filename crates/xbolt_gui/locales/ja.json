@@ -157,8 +157,6 @@
   "plamo_license": "PLaMo モデルは Preferred Networks が独自のライセンス（PLaMo Community License）で公開しています。",
   "port": "ポート",
   "preset": "プリセット",
-  "preset_oblivion_ja": "日本語版 Oblivion の空白",
-  "preset_oblivion_ja_hover": "日本語版 Oblivion は空白をアンダースコアで書く: __ → 全角スペース、_ → 半角スペース。",
   "prompt": "システムプロンプト",
   "provider": "翻訳サービス",
   "providers": "翻訳サービス",

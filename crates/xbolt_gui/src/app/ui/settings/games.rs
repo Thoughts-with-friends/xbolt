@@ -226,18 +226,6 @@ fn replacements_ui(ui: &mut egui::Ui, rules: &mut Vec<(String, String)>, i18n: &
         if ui.add(Button::new(i18n.t(K::AddReplacement)).small().ghost()).clicked() {
             rules.push((String::new(), String::new()));
         }
-        if ui
-            .add(Button::new(i18n.t(K::PresetOblivionJa)).small().ghost())
-            .on_hover_text(i18n.t(K::PresetOblivionJaHover))
-            .clicked()
-        {
-            // `__` first: `_` alone would split it.
-            for (from, to) in [("__", "\u{3000}"), ("_", " ")] {
-                if !rules.iter().any(|(f, _)| f == from) {
-                    rules.push((from.to_owned(), to.to_owned()));
-                }
-            }
-        }
     });
     let mut remove = None;
     for (i, (from, to)) in rules.iter_mut().enumerate() {
