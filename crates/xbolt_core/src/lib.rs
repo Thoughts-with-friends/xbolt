@@ -10,6 +10,7 @@
 //! - [`xtranslator`]: importing an xTranslator installation.
 //! - [`check`]: consistency checks between a source and its translation.
 
+mod backup;
 pub mod check;
 pub mod dict;
 mod document;
@@ -22,6 +23,7 @@ pub mod text;
 pub mod xtranslator;
 
 pub use self::{
+    backup::Backup,
     document::{DocKind, Document, SUPPORTED_EXTENSIONS, SaveReport},
     entry::{Entry, Status},
     error::{Error, Result},

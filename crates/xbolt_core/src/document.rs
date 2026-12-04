@@ -7,7 +7,7 @@ use std::{
 use xbolt_esp::{Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile};
 
 use crate::{
-    Entry, Error, Game, Result, papyrus,
+    Backup, Entry, Error, Game, Result, papyrus,
     text::{self, Line, TextEncoding, TextKind},
 };
 
@@ -99,6 +99,8 @@ impl std::fmt::Debug for Document {
 #[derive(Clone, Debug, Default)]
 pub struct SaveReport {
     pub written: Vec<PathBuf>,
+    /// Backups of the files overwritten.
+    pub backups: Vec<PathBuf>,
     /// Entries whose translation was written.
     pub translated: usize,
 }
@@ -124,6 +126,14 @@ fn ext_of(path: &Path) -> String {
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase()
+}
+
+/// Backs up `path` (see [`Backup`]), then writes it.
+fn put(report: &mut SaveReport, backup: &Backup, path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(b) = backup.make(path)? {
+        report.backups.push(b);
+    }
+    write(path, bytes)
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -363,6 +373,14 @@ impl Document {
     /// # Errors
     /// When writing fails.
     pub fn save(&self, out: &Path, dest_lang: &str) -> Result<SaveReport> {
+        self.save_with(out, dest_lang, &Backup::Off)
+    }
+
+    /// [`Self::save`], backing up each file it overwrites first.
+    ///
+    /// # Errors
+    /// When a backup or writing fails (nothing is written without its backup).
+    pub fn save_with(&self, out: &Path, dest_lang: &str, backup: &Backup) -> Result<SaveReport> {
         let enc = self.forced_encoding.map_or_else(
             || self.game.encoding(dest_lang),
             |e| Encoding {
@@ -400,7 +418,7 @@ impl Document {
                             path: path.clone(),
                             source,
                         })?;
-                        write(&path, &bytes)?;
+                        put(&mut report, backup, &path, &bytes)?;
                         report.written.push(path);
                     }
                 } else {
@@ -414,7 +432,7 @@ impl Document {
                         source,
                     };
                     p.apply_strings(&FieldDefs::skyrim(), enc, &edits).map_err(wrap)?;
-                    write(out, &p.to_bytes().map_err(wrap)?)?;
+                    put(&mut report, backup, out, &p.to_bytes().map_err(wrap)?)?;
                     report.written.push(out.to_owned());
                 }
             }
@@ -423,7 +441,9 @@ impl Document {
                 for ((_, text), e) in t.entries.iter_mut().zip(&self.entries) {
                     e.dest.clone_into(text);
                 }
-                write(
+                put(
+                    &mut report,
+                    backup,
                     out,
                     &t.to_bytes(enc).map_err(|source| Error::Plugin {
                         path: out.to_owned(),
@@ -440,7 +460,7 @@ impl Document {
                     _ if *encoding == TextEncoding::Ansi => TextEncoding::Utf8,
                     _ => *encoding,
                 };
-                write(out, &text::encode(&content, encoding))?;
+                put(&mut report, backup, out, &text::encode(&content, encoding))?;
                 report.written.push(out.to_owned());
             }
             Backend::Psc { src, spans } => {
@@ -448,7 +468,7 @@ impl Document {
                     .changed()
                     .map(|(i, e)| (spans[i].clone(), e.dest.as_str()))
                     .collect();
-                write(out, papyrus::psc_render(src, &reps).as_bytes())?;
+                put(&mut report, backup, out, papyrus::psc_render(src, &reps).as_bytes())?;
                 report.written.push(out.to_owned());
             }
             Backend::Pex { bytes, ids } => {
@@ -457,7 +477,7 @@ impl Document {
                     path: out.to_owned(),
                     message,
                 })?;
-                write(out, &b)?;
+                put(&mut report, backup, out, &b)?;
                 report.written.push(out.to_owned());
             }
         }
