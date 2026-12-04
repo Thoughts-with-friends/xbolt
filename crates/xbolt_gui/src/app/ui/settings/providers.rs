@@ -39,13 +39,6 @@ impl App {
                 self.s.providers.remove(self.s.active_provider);
                 self.s.active_provider = self.s.active_provider.saturating_sub(1);
             }
-            #[cfg(feature = "plamo")]
-            if ui
-                .add(Button::new(format!("{}…", i18n.t(K::LocalModel))).small())
-                .clicked()
-            {
-                self.show_local = true;
-            }
         });
         widgets::section_separator(ui);
 
@@ -61,13 +54,24 @@ impl App {
                 ui.end_row();
 
                 ui.label(i18n.t(K::Kind));
-                egui::ComboBox::from_id_salt("kind")
-                    .selected_text(format!("{:?}", p.kind))
-                    .show_ui(ui, |ui| {
-                        for k in ProviderKind::ALL.into_iter().filter(|k| k.available()) {
-                            ui.selectable_value(&mut p.kind, k, format!("{k:?}"));
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("kind")
+                        .selected_text(format!("{:?}", p.kind))
+                        .show_ui(ui, |ui| {
+                            for k in ProviderKind::ALL.into_iter().filter(|k| k.available()) {
+                                ui.selectable_value(&mut p.kind, k, format!("{k:?}"));
+                            }
+                        });
+                    // The model of the in-process service is set up there.
+                    #[cfg(feature = "plamo")]
+                    if p.kind == ProviderKind::PlamoInProcess
+                        && ui
+                            .add(Button::new(format!("{}…", i18n.t(K::LocalModel))).small())
+                            .clicked()
+                    {
+                        self.show_local = true;
+                    }
+                });
                 ui.end_row();
 
                 if !matches!(p.kind, ProviderKind::GoogleFree | ProviderKind::PlamoInProcess) {
