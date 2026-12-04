@@ -144,6 +144,9 @@ impl App {
 
     fn table(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let row_h = 26.0;
+        // The sidebar may have switched the file earlier in this frame: the
+        // rows must be the new file's.
+        self.refresh_view();
         if self.marked_doc != self.cur {
             self.marked.clear();
             self.anchor = None;
@@ -207,7 +210,7 @@ impl App {
             .body(|body| {
                 body.rows(row_h, self.view.len(), |mut row| {
                     let id = self.view[row.index()];
-                    let e = &doc.entries[id];
+                    let Some(e) = doc.entries.get(id) else { return };
                     row.set_selected(marked.contains(&id));
                     // Labels must not take the clicks of the row: not selectable,
                     // and only truncated ones sense hover (for their tooltip).
