@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as `v0.1.0` to build and publish a release.
+# Push a tag such as `v0.1.0` to build every platform and variant and publish them.
 on:
   push:
     tags: ["v*"]
@@ -11,7 +11,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,45 +20,47 @@ env:
 
 jobs:
   build:
-    name: Build (${{ matrix.name }})
-    runs-on: windows-latest
+    name: Build (${{ matrix.target }}, ${{ matrix.variant }})
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
-          - name: windows-x64
-            features: ""
-          - name: windows-x64-plamo
-            features: plamo
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,   variant: default,      features: "" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,   variant: plamo,        features: plamo }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,   variant: plamo-vulkan, features: plamo-vulkan }
+          - { os: ubuntu-22.04,   target: x86_64-unknown-linux-gnu, variant: default,      features: "" }
+          - { os: ubuntu-22.04,   target: x86_64-unknown-linux-gnu, variant: plamo,        features: plamo }
+          - { os: ubuntu-22.04,   target: x86_64-unknown-linux-gnu, variant: plamo-vulkan, features: plamo-vulkan }
+          - { os: macos-latest,   target: aarch64-apple-darwin,     variant: default,      features: "" }
+          - { os: macos-latest,   target: aarch64-apple-darwin,     variant: plamo,        features: plamo } # Metal
+    runs-on: ${{ matrix.os }}
     steps:
-      - run: git config --global core.longpaths true
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-deps
         with:
-          key: release-${{ matrix.name }}
-      - run: cargo build -p xbolt_gui --release --locked --features "${{ matrix.features }}"
-      - name: Package
-        shell: pwsh
-        run: |
-          $dir = "xbolt-$env:TAG-${{ matrix.name }}"
-          New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item target/release/xbolt.exe, README.md $dir
-          Copy-Item LICENSE* $dir
-          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
-      - uses: actions/upload-artifact@v4
+          features: ${{ matrix.features }}
+          cache_key: release-${{ matrix.variant }}
+      - name: Build
+        run: cargo build -p xbolt_gui --release --locked ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }}
+      - id: pkg
+        uses: $/.github/actions/package
         with:
-          name: ${{ matrix.name }}
-          path: xbolt-*.zip
+          name: xbolt-${{ env.TAG }}-${{ matrix.target }}${{ matrix.variant != 'default' && format('-{0}', matrix.variant) || '' }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.target }}-${{ matrix.variant }}
+          path: ${{ steps.pkg.outputs.archive }}
           if-no-files-found: error
 
   release:
     name: Publish
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           path: dist
           merge-multiple: true

@@ -1,0 +1,46 @@
+name: Package
+description: Puts the xbolt binary, its licenses and the README into ./build/<name>/ and a zip of it.
+
+inputs:
+  name:
+    description: Archive name (without extension)
+    required: true
+  build_profile:
+    description: Cargo profile the binary was built with
+    required: false
+    default: release
+  target:
+    description: Target triple (empty for the host)
+    required: false
+    default: ""
+
+outputs:
+  archive:
+    description: Path of the zip
+    value: ${{ steps.zip.outputs.archive }}
+
+runs:
+  using: composite
+  steps:
+    - name: Collect files
+      shell: bash
+      run: |
+        dir="target/${{ inputs.target }}/${{ inputs.build_profile }}"
+        dir="${dir//\/\//\/}"
+        exe=xbolt
+        [[ "$RUNNER_OS" == "Windows" ]] && exe=xbolt.exe
+        mkdir -p "build/${{ inputs.name }}"
+        cp "$dir/$exe" LICENSE* README.md "build/${{ inputs.name }}/"
+        cp crates/xbolt_plamo/NOTICE.md "build/${{ inputs.name }}/NOTICE-plamo.md"
+
+    - name: Zip
+      id: zip
+      shell: bash
+      run: |
+        cd build
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          7z a -tzip "${{ inputs.name }}.zip" "${{ inputs.name }}" > /dev/null
+        else
+          zip -qr "${{ inputs.name }}.zip" "${{ inputs.name }}"
+        fi
+        echo "archive=build/${{ inputs.name }}.zip" >> "$GITHUB_OUTPUT"

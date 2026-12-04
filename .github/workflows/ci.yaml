@@ -3,8 +3,13 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   pull_request:
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,65 +18,101 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  RUSTFLAGS: -D warnings
+  BUILD_PROFILE: release-no-lto
 
 jobs:
+  # Every action (also inside .github/actions/*) must be pinned in actions.lock.
+  # After changing any `uses:`, run `gh actions-lock` and commit the lockfile.
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
       - run: cargo fmt --all --check
 
-  lint:
-    name: Lint and test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace --all-targets --locked
-      - run: cargo test --workspace --locked
-
-  build:
-    name: Build (${{ matrix.name }})
-    needs: lint
-    runs-on: windows-latest
+  # Clippy and the tests on every platform, with and without the PLaMo backends.
+  check:
+    name: Check (${{ matrix.os }}, ${{ matrix.variant }})
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        variant: [default, plamo]
         include:
-          - name: default
+          - variant: default
             features: ""
-          # PLaMo 3 Translate built in (llama.cpp on the CPU): needs CMake and libclang,
-          # both on the runner.
-          - name: plamo
-            features: plamo
+          # llama.cpp on the CPU (Metal on macOS).
+          - variant: plamo
+            features: xbolt_gui/plamo
+          # llama.cpp with Vulkan. CUDA (`plamo-cuda`) needs the CUDA toolkit: not built here.
+          - os: ubuntu-latest
+            variant: plamo-vulkan
+            features: xbolt_gui/plamo-vulkan
+          - os: windows-latest
+            variant: plamo-vulkan
+            features: xbolt_gui/plamo-vulkan
+    runs-on: ${{ matrix.os }}
     steps:
-      # llama.cpp, a submodule of llama-cpp-rs, has paths over 260 characters.
-      - run: git config --global core.longpaths true
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-deps
         with:
+          features: ${{ matrix.features }}
+          cache_key: check-${{ matrix.variant }}
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2.90.13
         with:
-          key: ${{ matrix.name }}
+          tool: nextest
+
       - name: Clippy
-        if: matrix.features != ''
-        run: cargo clippy -p xbolt_gui --all-targets --locked --features "${{ matrix.features }}"
-      - name: Build
-        run: cargo build -p xbolt_gui --release --locked --features "${{ matrix.features }}"
-      - uses: actions/upload-artifact@v4
+        run: cargo clippy --workspace --all-targets --locked ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }} -- -D warnings
+      - name: Test
+        run: cargo nextest run --workspace --locked --no-tests=warn ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }}
+      - name: Doc tests
+        run: cargo test --workspace --doc --locked ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }}
+
+  # Binaries to try out, per platform and variant.
+  build:
+    name: Build (${{ matrix.os }}, ${{ matrix.variant }})
+    needs: [fmt, check]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest] # ubuntu-22.04: links glibc 2.35
+        variant: [default, plamo]
+        include:
+          - variant: default
+            features: ""
+          - variant: plamo
+            features: plamo
+          - os: ubuntu-22.04
+            variant: plamo-vulkan
+            features: plamo-vulkan
+          - os: windows-latest
+            variant: plamo-vulkan
+            features: plamo-vulkan
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-deps
         with:
-          name: xbolt-${{ matrix.name }}-windows-x64
-          path: |
-            target/release/xbolt.exe
-            LICENSE*
-            README.md
+          features: ${{ matrix.features }}
+          cache_key: build-${{ matrix.variant }}
+      - name: Build
+        run: cargo build -p xbolt_gui --profile ${{ env.BUILD_PROFILE }} --locked ${{ matrix.features != '' && format('--features {0}', matrix.features) || '' }}
+      - id: pkg
+        uses: $/.github/actions/package
+        with:
+          name: xbolt-${{ runner.os }}-${{ runner.arch }}-${{ matrix.variant }}
+          build_profile: ${{ env.BUILD_PROFILE }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: xbolt-${{ runner.os }}-${{ runner.arch }}-${{ matrix.variant }}
+          path: build/xbolt-${{ runner.os }}-${{ runner.arch }}-${{ matrix.variant }}/
           if-no-files-found: error
