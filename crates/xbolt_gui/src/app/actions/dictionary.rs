@@ -22,7 +22,7 @@ use xbolt_core::{
 use crate::{
     app::{App, DictSource, Msg},
     i18n::K,
-    settings::{cache_dir, dictionaries_dir},
+    settings::{bdd_dir, bdd_files, cache_dir, dictionaries_dir},
 };
 
 /// The dictionary of a game not loaded yet.
@@ -75,16 +75,69 @@ impl App {
     }
 
     /// Loads the dictionaries of `game` unless done: its own dictionaries and
-    /// vocabulary, and the folders of its settings.
+    /// vocabulary, the database named for it, and the folders and files of its
+    /// settings.
     pub(crate) fn ensure_dict(&mut self, game: Game) {
         if !self.loaded_games.insert(game) {
             return;
         }
+        let gs = self.s.game(game);
         let mut dirs = vec![dictionaries_dir(game), cache_dir(game)];
-        dirs.extend(self.s.game(game).dict_dirs.iter().map(PathBuf::from));
+        dirs.extend(gs.dict_dirs.iter().map(PathBuf::from));
         dirs.retain(|d| d.is_dir());
-        if !dirs.is_empty() {
-            self.load_dictionary(game, DictSource::Dirs(dirs), false);
+        let mut files: Vec<PathBuf> = bdd_files()
+            .into_iter()
+            .filter(|p| xbolt_core::dict::eet::game(p) == Some(game))
+            .collect();
+        for f in gs.dict_files.iter().map(PathBuf::from) {
+            if !f.is_file() {
+                self.log(format!("{}: {}", self.t(K::NotFound), f.display()));
+            } else if !files.contains(&f) {
+                files.push(f);
+            }
+        }
+        if !dirs.is_empty() || !files.is_empty() {
+            self.load_dictionary(game, DictSource::Many { dirs, files }, false);
+        }
+    }
+
+    /// Copies ESP-ESM Translator's databases (a `BDD` folder, or the folder
+    /// holding one) into [`bdd_dir`], then loads them again.
+    pub(crate) fn import_bdd_dialog(&mut self) {
+        let Some(mut dir) = rfd::FileDialog::new().set_title("ESP-ESM Translator BDD").pick_folder() else {
+            return;
+        };
+        if dir.join("BDD").is_dir() {
+            dir.push("BDD");
+        }
+        self.log(format!("importing {}", dir.display()));
+        self.background(move || {
+            let copy = || -> std::io::Result<usize> {
+                let to = bdd_dir();
+                std::fs::create_dir_all(&to)?;
+                let mut n = 0;
+                for e in std::fs::read_dir(&dir)? {
+                    let p = e?.path();
+                    if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("eet")) {
+                        std::fs::copy(&p, to.join(p.file_name().unwrap_or_default()))?;
+                        n += 1;
+                    }
+                }
+                Ok(n)
+            };
+            Msg::BddImported(copy().map_err(|e| e.to_string()))
+        });
+    }
+
+    pub(crate) fn bdd_imported(&mut self, r: Result<usize, String>) {
+        match r {
+            Ok(n) => {
+                self.notify(format!("{}: {n}", self.t(K::BddImported)));
+                for g in self.loaded_games.clone() {
+                    self.reload_dict(g);
+                }
+            }
+            Err(e) => self.notify(e),
         }
     }
 
@@ -106,13 +159,20 @@ impl App {
         self.ensure_dict(game);
     }
 
-    /// Adds dictionaries to `game`'s. `remember`: load a folder at every start.
+    /// Adds dictionaries to `game`'s. `remember`: load them at every start.
     pub(crate) fn load_dictionary(&mut self, game: Game, src: DictSource, remember: bool) {
-        if remember && let DictSource::Dir(d) = &src {
-            let s = d.to_string_lossy().into_owned();
-            let dirs = &mut self.s.game_mut(game).dict_dirs;
-            if !dirs.contains(&s) {
-                dirs.push(s);
+        if remember {
+            let gs = self.s.game_mut(game);
+            let (list, paths) = match &src {
+                DictSource::Dir(d) => (&mut gs.dict_dirs, std::slice::from_ref(d)),
+                DictSource::Files(f) => (&mut gs.dict_files, f.as_slice()),
+                DictSource::Many { .. } => (&mut gs.dict_dirs, &[][..]),
+            };
+            for p in paths {
+                let s = p.to_string_lossy().into_owned();
+                if !list.contains(&s) {
+                    list.push(s);
+                }
             }
         }
         let gs = self.s.game(game);
@@ -122,7 +182,11 @@ impl App {
             let l = langs.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
             let errors = match src {
                 DictSource::Dir(d) => dict.load_dir(&d, l, Some(game)),
-                DictSource::Dirs(ds) => ds.iter().flat_map(|d| dict.load_dir(d, l, Some(game))).collect(),
+                DictSource::Many { dirs, files } => {
+                    let mut errors: Vec<_> = dirs.iter().flat_map(|d| dict.load_dir(d, l, Some(game))).collect();
+                    errors.extend(dict.load_files(&files, l, None));
+                    errors
+                }
                 DictSource::Files(f) => dict.load_files(&f, l, None),
             };
             Msg::DictLoaded {
@@ -138,7 +202,9 @@ impl App {
     pub(crate) fn clear_dictionary(&mut self) {
         let game = self.game();
         self.dicts.remove(&game);
-        self.s.game_mut(game).dict_dirs.clear();
+        let gs = self.s.game_mut(game);
+        gs.dict_dirs.clear();
+        gs.dict_files.clear();
         self.dict_generation += 1;
     }
 

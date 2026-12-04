@@ -35,6 +35,8 @@ enum Msg {
     Restored(Vec<Result<Document, String>>, usize),
     /// A document read again (in another encoding).
     Reopened(PathBuf, Result<Document, String>),
+    /// ESP-ESM Translator databases copied into [`bdd_dir`](crate::settings::bdd_dir).
+    BddImported(Result<usize, String>),
     DictLoaded {
         game: Game,
         dict: Dictionary,
@@ -85,8 +87,12 @@ type SuggestionKey = (usize, usize, u64);
 /// What to import as dictionary.
 pub(crate) enum DictSource {
     Dir(PathBuf),
-    Dirs(Vec<PathBuf>),
     Files(Vec<PathBuf>),
+    /// Folders (dictionaries of other games skipped) and files (any game's).
+    Many {
+        dirs: Vec<PathBuf>,
+        files: Vec<PathBuf>,
+    },
 }
 
 /// The log, shared with the log window (its own OS window).

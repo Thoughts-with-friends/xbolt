@@ -226,6 +226,9 @@ pub(crate) struct GameSettings {
     pub strings_dir: String,
     /// Dictionary folders loaded besides the game's own (see [`dictionaries_dir`]).
     pub dict_dirs: Vec<String>,
+    /// Dictionary files loaded besides, any game's (`BDD_Oblivion.eet` for
+    /// Oblivion's Skyrim port).
+    pub dict_files: Vec<String>,
     /// String tables of the vocabulary (`Skyrim` for `Skyrim_english.STRINGS`).
     pub vocabulary: Vec<String>,
     /// Replacements (`from`, `to`), in order, in translations taken from
@@ -247,6 +250,7 @@ impl GameSettings {
             data_dir: String::new(),
             strings_dir: String::new(),
             dict_dirs: Vec::new(),
+            dict_files: Vec::new(),
             vocabulary: game.default_vocabulary().iter().map(|s| (*s).to_owned()).collect(),
             replacements: Vec::new(),
         }
@@ -273,6 +277,25 @@ pub(crate) fn game_dir(game: Game) -> PathBuf {
 /// The game's own dictionaries (xTranslator's `UserDictionaries/<game>`), always loaded.
 pub(crate) fn dictionaries_dir(game: Game) -> PathBuf {
     game_dir(game).join("UserDictionaries")
+}
+
+/// ESP-ESM Translator's databases (`BDD/*.eet`), copied in: each mode loads
+/// the one named for its game, and the others it is given.
+pub(crate) fn bdd_dir() -> PathBuf {
+    PathBuf::from("./.xbolt/BDD")
+}
+
+/// The `.eet` files of [`bdd_dir`], by name.
+pub(crate) fn bdd_files() -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(bdd_dir())
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("eet")))
+        .collect();
+    files.sort();
+    files
 }
 
 /// The game's vocabulary caches (xTranslator's `Cache/<game>`), always loaded.

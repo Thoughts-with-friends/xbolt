@@ -37,7 +37,7 @@ impl App {
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             if ext == "sst" || ext == "cache" || ext == "eet" || (ext == "xml" && dict::read_file(&p).is_ok()) {
-                self.load_dictionary(game, DictSource::Files(vec![p]), false);
+                self.load_dictionary(game, DictSource::Files(vec![p]), true);
                 continue;
             }
             let lang = lang.clone();

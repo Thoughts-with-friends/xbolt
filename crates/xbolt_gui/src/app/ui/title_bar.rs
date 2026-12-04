@@ -270,7 +270,14 @@ impl App {
                 .add_filter("sst/xml/cache/eet", &["sst", "xml", "cache", "eet"])
                 .pick_files()
         {
-            self.load_dictionary(game, DictSource::Files(f), false);
+            self.load_dictionary(game, DictSource::Files(f), true);
+        }
+        if ui
+            .button(self.i18n.t(K::BddImport))
+            .on_hover_text(self.i18n.t(K::BddImportHover))
+            .clicked()
+        {
+            self.import_bdd_dialog();
         }
         if ui
             .add_enabled(!self.vocab_building, egui::Button::new(self.i18n.t(K::BuildVocabulary)))

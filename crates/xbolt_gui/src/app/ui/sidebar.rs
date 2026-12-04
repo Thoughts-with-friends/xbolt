@@ -131,7 +131,7 @@ impl App {
                             .add_filter("sst/xml/cache/eet", &["sst", "xml", "cache", "eet"])
                             .pick_files()
                     {
-                        self.load_dictionary(self.game(), DictSource::Files(f), false);
+                        self.load_dictionary(self.game(), DictSource::Files(f), true);
                     }
                 });
                 ui.add_space(4.0);
