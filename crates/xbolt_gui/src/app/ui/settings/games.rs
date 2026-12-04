@@ -175,6 +175,15 @@ impl App {
             i18n.t(K::OnlyMatchingLanguages),
         ));
         ui.add(Switch::new(&mut self.s.overwrite, i18n.t(K::Overwrite)));
+        ui.horizontal(|ui| {
+            ui.label(i18n.t(K::HeuristicMin));
+            ui.add(
+                egui::Slider::new(&mut self.s.heuristic_min, 50..=100)
+                    .suffix("%")
+                    .clamping(egui::SliderClamping::Always),
+            )
+            .on_hover_text(i18n.t(K::HeuristicMinHover));
+        });
         widgets::section_separator(ui);
 
         widgets::section_title(ui, i18n.t(K::BackupTitle));

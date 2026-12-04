@@ -5,7 +5,7 @@ use xbolt_core::Status;
 
 use super::text_menu::text_edit_with_menu;
 use crate::{
-    app::{App, one_line, status_color, status_key},
+    app::{App, match_color, one_line, status_color, status_key},
     glass::{Button, Palette, widgets},
     i18n::K,
 };
@@ -50,6 +50,13 @@ impl App {
         widgets::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 widgets::badge(ui, i18n.t(status_key(e.status)), status_color(e.status, p));
+                if let Some(pct) = e.match_percent {
+                    widgets::badge(
+                        ui,
+                        &format!("{} {pct}%", i18n.t(K::HeuristicMatch)),
+                        match_color(pct, p),
+                    );
+                }
                 ui.label(RichText::new(&e.context).monospace().size(11.5).color(p.text2));
                 if let Some(edid) = &e.edid {
                     ui.label(RichText::new(edid).monospace().size(11.5).color(p.text3));

@@ -71,6 +71,9 @@ pub struct Entry {
     pub translatable: bool,
     /// The last check failure, if any.
     pub warning: Option<String>,
+    /// How similar (0-100 %) the dictionary pair was, when the translation
+    /// came from a heuristic match; cleared by any other change of it.
+    pub match_percent: Option<u8>,
 }
 
 impl Entry {
@@ -90,6 +93,7 @@ impl Entry {
     pub fn set_translation(&mut self, dest: impl Into<String>, status: Status) {
         self.dest = dest.into();
         self.status = status;
+        self.match_percent = None;
         self.warning = crate::check::check(&self.source, &self.dest);
         if self.warning.is_some() && status == Status::Machine {
             self.status = Status::Partial;
@@ -101,6 +105,7 @@ impl Entry {
         self.dest.clone_from(&self.source);
         self.status = Status::Untranslated;
         self.warning = None;
+        self.match_percent = None;
     }
 
     /// Whether batch operations may change this entry.

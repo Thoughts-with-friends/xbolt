@@ -35,7 +35,7 @@ keys! {
     ApplyDictionary => "Apply dictionary",
     ApplyDictionaryHover => "Translates untranslated strings that have an exact match in the dictionary.",
     ApplyHeuristic => "Heuristic translation",
-    ApplyHeuristicHover => "Translates untranslated strings from dictionary pairs that differ in numbers only (marked \"To review\").",
+    ApplyHeuristicHover => "Translates untranslated strings from the most similar dictionary pairs (exact ones as translated, the others \"To review\"), showing how similar each was.",
     Backdrop => "Backdrop",
     BackgroundImage => "Background image",
     BaseUrl => "Base URL",
@@ -209,7 +209,6 @@ keys! {
     ShowFiles => "Files",
     Applied => "applied",
     Checked => "checked",
-    ExactMatchesHint => "match dictionary pairs exactly: “Apply dictionary” translates them",
     NoDictionaryLoaded => "No dictionary is loaded for this mode",
     NothingUntranslated => "No untranslated strings",
     BackupTitle => "Backup before saving",
@@ -231,6 +230,9 @@ keys! {
     CreditPlamo => "PLaMo 3 support adapted from plamo-translate-desktop by Hideyuki Tanaka (MIT)",
     CreditFormats => "Reads the dictionaries of xTranslator and ESP-ESM Translator",
     BuildInfo => "Build",
+    HeuristicMin => "Heuristic translation: least similarity",
+    HeuristicMinHover => "Untranslated strings get the translation of the most similar dictionary pair at least this similar. Exact matches are marked translated, the others \"to review\", with their similarity shown in color.",
+    HeuristicMatch => "Heuristic match",
 }
 
 /// The loaded GUI translation.

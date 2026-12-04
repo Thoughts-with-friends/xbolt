@@ -40,6 +40,32 @@ fn words(s: &str) -> impl Iterator<Item = String> + '_ {
         .map(str::to_lowercase)
 }
 
+/// A heuristic translation and how similar its pair was.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeuristicMatch {
+    pub dest: String,
+    /// 0..=1, 1 for an exact match.
+    pub score: f32,
+}
+
+impl HeuristicMatch {
+    /// The score in percent, as entries keep it.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "0..=100")]
+    pub fn percent(&self) -> u8 {
+        (self.score.clamp(0.0, 1.0) * 100.0).round() as u8
+    }
+
+    /// Applies it to `e`: exact matches as translated, others to review.
+    pub fn apply(&self, e: &mut Entry) {
+        let exact = self.score >= 1.0;
+        e.set_translation(
+            self.dest.clone(),
+            if exact { Status::Translated } else { Status::Partial },
+        );
+        e.match_percent = Some(self.percent());
+    }
+}
+
 /// A similar dictionary pair.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion<'a> {
@@ -233,17 +259,33 @@ impl Dictionary {
         })
     }
 
-    /// What [`Self::apply_heuristic`] would write for `source`: a pair
-    /// differing in numbers only, unless an exact match exists.
+    /// What [`Self::apply_heuristic`] writes for `source`: the translation
+    /// of the most similar pair scoring at least `min_score` (an exact match
+    /// scores 1, a pair differing in numbers only 0.99, with the numbers
+    /// adapted), and its score.
     pub fn heuristic_translation(
         &self,
         source: &str,
         record: Option<(xbolt_esp::Sig, xbolt_esp::Sig)>,
-    ) -> Option<String> {
-        if source.trim().is_empty() || self.lookup(source, record).is_some() {
+        min_score: f32,
+    ) -> Option<HeuristicMatch> {
+        if source.trim().is_empty() {
             return None;
         }
-        self.numbers_match(source).map(|(_, d)| d)
+        if let Some(e) = self.lookup(source, record) {
+            return Some(HeuristicMatch {
+                dest: e.dest.clone(),
+                score: 1.0,
+            });
+        }
+        if let Some((_, dest)) = self.numbers_match(source) {
+            return Some(HeuristicMatch { dest, score: 0.99 });
+        }
+        let best = self.similar(source, 1, min_score).into_iter().next()?;
+        Some(HeuristicMatch {
+            dest: best.dest,
+            score: best.score,
+        })
     }
 
     /// Up to `limit` pairs similar to `text`, best first, scoring at least `min_score`.
@@ -273,8 +315,17 @@ impl Dictionary {
                 numbers_only: true,
             });
         }
+        let text_len = text.chars().count();
         for (i, _) in cands {
             let e = &self.entries[i as usize];
+            // The length difference bounds the score: skip what cannot reach `min_score`.
+            let len = e.source.chars().count();
+            let max = text_len.max(len).max(1);
+            #[expect(clippy::cast_precision_loss, reason = "a score bound")]
+            let bound = 1.0 - text_len.abs_diff(len) as f32 / max as f32;
+            if bound < min_score {
+                continue;
+            }
             let adapted = adapt_numbers(text, &e.source, &e.dest);
             let numbers_only = adapted.is_some();
             let score = if numbers_only {
@@ -297,17 +348,16 @@ impl Dictionary {
         out
     }
 
-    /// Translates open, untranslated entries without an exact match from pairs
-    /// that differ in numbers only. They are marked [`Status::Partial`] for review.
+    /// Translates open, untranslated entries with [`Self::heuristic_translation`].
     /// Returns the number of entries changed.
-    pub fn apply_heuristic(&self, entries: &mut [Entry]) -> usize {
-        self.number_index();
+    pub fn apply_heuristic(&self, entries: &mut [Entry], min_score: f32) -> usize {
+        self.warm();
         entries
             .par_iter_mut()
             .filter(|e| e.is_open() && e.status == Status::Untranslated)
-            .map(|e| match self.heuristic_translation(&e.source, e.record) {
-                Some(d) => {
-                    e.set_translation(d, Status::Partial);
+            .map(|e| match self.heuristic_translation(&e.source, e.record, min_score) {
+                Some(m) => {
+                    m.apply(e);
                     1
                 }
                 None => 0,
@@ -358,16 +408,28 @@ mod tests {
     }
 
     #[test]
-    fn heuristic_apply_only_numbers() {
+    fn heuristic_apply_keeps_the_score() {
         let d = dict();
         let mut entries = vec![
             Entry::new("Deals 3 points of fire damage for 1 seconds.", ""),
             Entry::new("Iron Sword of Freezing", ""),
+            Entry::new("Iron Sword of Burning", ""),
+            Entry::new("Something else entirely", ""),
         ];
-        assert_eq!(d.apply_heuristic(&mut entries), 1);
+        assert_eq!(d.apply_heuristic(&mut entries, 0.7), 3);
         assert_eq!(entries[0].dest, "1秒間、3ポイントの炎ダメージを与える。");
         assert_eq!(entries[0].status, Status::Partial);
-        assert_eq!(entries[1].status, Status::Untranslated);
+        assert_eq!(entries[0].match_percent, Some(99));
+        // Similar, not equal: the closest pair's translation, to review.
+        assert_eq!(entries[1].dest, "燃焼の鉄の剣");
+        assert_eq!(entries[1].status, Status::Partial);
+        assert!(entries[1].match_percent.is_some_and(|p| (70..99).contains(&p)));
+        assert_eq!(entries[2].status, Status::Translated);
+        assert_eq!(entries[2].match_percent, Some(100));
+        assert_eq!(entries[3].status, Status::Untranslated);
+        // Editing clears the score.
+        entries[1].set_translation("凍結の鉄の剣", Status::Translated);
+        assert_eq!(entries[1].match_percent, None);
     }
 
     #[test]

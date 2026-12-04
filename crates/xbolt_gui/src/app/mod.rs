@@ -369,6 +369,17 @@ pub(crate) fn status_color(s: Status, p: &Palette) -> egui::Color32 {
     }
 }
 
+/// The color of a heuristic match's similarity: red when far, through
+/// orange, to green when exact (as xTranslator colors its matches).
+pub(crate) fn match_color(percent: u8, p: &Palette) -> egui::Color32 {
+    let t = |a: f32, b: f32| ((f32::from(percent) - a) / (b - a)).clamp(0.0, 1.0);
+    if percent >= 85 {
+        p.warn.lerp_to_gamma(p.ok, t(85.0, 100.0))
+    } else {
+        p.danger.lerp_to_gamma(p.warn, t(60.0, 85.0))
+    }
+}
+
 /// The label key of a status.
 pub(crate) const fn status_key(s: Status) -> K {
     match s {

@@ -9,7 +9,7 @@ use egui_extras::{Column, TableBuilder};
 use xbolt_core::Status;
 
 use crate::{
-    app::{App, one_line, status_color, status_key},
+    app::{App, match_color, one_line, status_color, status_key},
     glass::{Palette, Switch, widgets},
     i18n::K,
     settings::SortKey,
@@ -232,6 +232,17 @@ impl App {
                         } else {
                             p.text
                         };
+                        if let Some(pct) = e.match_percent {
+                            ui.add(
+                                Label::new(
+                                    RichText::new(format!("{pct}%"))
+                                        .size(10.5)
+                                        .strong()
+                                        .color(match_color(pct, p)),
+                                )
+                                .selectable(false),
+                            );
+                        }
                         cell(ui, RichText::new(one_line(&e.dest)).color(c));
                     });
                     let r = row.response();

@@ -340,6 +340,8 @@ pub(crate) struct Settings {
     /// Reopen the tabs of the last session.
     pub restore_tabs: bool,
     pub sort: TableSort,
+    /// The least similarity (%) of a dictionary pair heuristic translation uses.
+    pub heuristic_min: u8,
     /// What a save keeps of the files it overwrites.
     pub backup: xbolt_core::Backup,
     /// Before modes, these were shared by all games: read once into the mode's settings.
@@ -372,6 +374,7 @@ impl Default for Settings {
             restore_tabs: true,
             sort: TableSort::default(),
             backup: xbolt_core::Backup::default(),
+            heuristic_min: 70,
             source_lang: None,
             dest_lang: None,
             dict_dirs: None,

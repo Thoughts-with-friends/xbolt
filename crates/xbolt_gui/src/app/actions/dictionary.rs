@@ -12,7 +12,7 @@ use std::{
 use rayon::prelude::*;
 use xbolt_core::{
     Game, Status,
-    dict::{Dictionary, Glossary},
+    dict::{Dictionary, Glossary, heuristic::HeuristicMatch},
 };
 
 use crate::{
@@ -32,10 +32,8 @@ pub(crate) enum HeuristicEvent {
     /// Translations found in document `doc` (`(entry, text)`), after `checked` more entries.
     Found {
         doc: usize,
-        found: Vec<(usize, String)>,
+        found: Vec<(usize, HeuristicMatch)>,
         checked: usize,
-        /// Entries of these with an exact dictionary match (left to "Apply dictionary").
-        exact: usize,
     },
     Finished {
         cancelled: bool,
@@ -50,7 +48,6 @@ pub(crate) struct HeuristicJob {
     pub done: usize,
     pub total: usize,
     pub applied: usize,
-    pub exact: usize,
 }
 
 /// A dictionary suggestion for the inspector.
@@ -215,9 +212,9 @@ impl App {
             done: 0,
             total,
             applied: 0,
-            exact: 0,
         });
         let ctx = self.ctx.clone();
+        let min_score = f32::from(self.s.heuristic_min.min(100)) / 100.0;
         std::thread::spawn(move || {
             let send = |e| {
                 let _ = tx.send(e);
@@ -229,19 +226,16 @@ impl App {
                         send(HeuristicEvent::Finished { cancelled: true });
                         return;
                     }
-                    let exact = chunk
-                        .par_iter()
-                        .filter(|(_, src, record)| dict.lookup(src, *record).is_some())
-                        .count();
                     let found = chunk
                         .par_iter()
-                        .filter_map(|(k, src, record)| dict.heuristic_translation(src, *record).map(|t| (*k, t)))
+                        .filter_map(|(k, src, record)| {
+                            dict.heuristic_translation(src, *record, min_score).map(|t| (*k, t))
+                        })
                         .collect();
                     send(HeuristicEvent::Found {
                         doc,
                         found,
                         checked: chunk.len(),
-                        exact,
                     });
                 }
             }
@@ -261,21 +255,15 @@ impl App {
         let mut finished = None;
         while let Ok(ev) = h.rx.try_recv() {
             match ev {
-                HeuristicEvent::Found {
-                    doc,
-                    found,
-                    checked,
-                    exact,
-                } => {
+                HeuristicEvent::Found { doc, found, checked } => {
                     h.done += checked;
-                    h.exact += exact;
                     if let Some(d) = self.docs.get_mut(doc) {
-                        for (k, text) in found {
+                        for (k, m) in found {
                             if let Some(e) = d.entries.get_mut(k)
                                 && e.is_open()
                                 && e.status == Status::Untranslated
                             {
-                                e.set_translation(text, Status::Partial);
+                                m.apply(e);
                                 h.applied += 1;
                             }
                         }
@@ -289,7 +277,7 @@ impl App {
             && let Some(h) = self.heuristic.take()
         {
             let label = if cancelled { self.t(K::Cancel) } else { self.t(K::Done) };
-            let mut msg = format!(
+            let msg = format!(
                 "{} — {label}: {} {} ({}/{} {})",
                 self.t(K::ApplyHeuristic),
                 h.applied,
@@ -298,9 +286,6 @@ impl App {
                 h.total,
                 self.t(K::Checked)
             );
-            if h.exact > 0 {
-                msg += &format!("\n{} {}", h.exact, self.t(K::ExactMatchesHint));
-            }
             self.notify(msg);
         }
     }
