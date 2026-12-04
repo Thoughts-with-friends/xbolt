@@ -7,6 +7,7 @@
 
 pub mod eet;
 pub mod heuristic;
+pub mod import;
 pub mod sst;
 pub mod vocabulary;
 pub mod xml;
@@ -54,9 +55,23 @@ pub struct DictEntry {
     pub form_id: u32,
     pub record: Option<[u8; 4]>,
     pub field: Option<[u8; 4]>,
+    /// Id in the string table (localized plugins); 0 when unknown.
+    pub string_id: u32,
+    /// xTranslator's field index: 0 for a field the record has once, else the
+    /// 1-based occurrence. See [`Self::occurrence`].
+    pub index: u16,
+    /// Editor id of the record (XML dictionaries).
+    pub edid: Option<String>,
     pub params: Params,
     pub source: String,
     pub dest: String,
+}
+
+impl DictEntry {
+    /// The 0-based occurrence of the field in its record (see [`Self::index`]).
+    pub const fn occurrence(&self) -> u16 {
+        self.index.saturating_sub(1)
+    }
 }
 
 /// A dictionary file that was imported.
@@ -318,14 +333,20 @@ impl Dictionary {
         entries
             .iter()
             .filter(|e| e.status.is_done() && !e.dest.is_empty())
-            .map(|e| DictEntry {
-                list: e.list as u8,
-                form_id: 0,
-                record: e.record.map(|(r, _)| r.0),
-                field: e.record.map(|(_, f)| f.0),
-                params: Params::from_status(e.status),
-                source: e.source.clone(),
-                dest: e.dest.clone(),
+            .map(|e| {
+                let id = e.id.unwrap_or_default();
+                DictEntry {
+                    list: e.list as u8,
+                    form_id: id.form_id,
+                    record: e.record.map(|(r, _)| r.0),
+                    field: e.record.map(|(_, f)| f.0),
+                    string_id: id.string_id,
+                    index: if id.index == 0 { 0 } else { id.index + 1 },
+                    edid: e.edid.clone(),
+                    params: Params::from_status(e.status),
+                    source: e.source.clone(),
+                    dest: e.dest.clone(),
+                }
             })
             .collect()
     }

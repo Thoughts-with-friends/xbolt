@@ -25,7 +25,7 @@ pub mod xtranslator;
 pub use self::{
     backup::Backup,
     document::{DocKind, Document, SUPPORTED_EXTENSIONS, SaveReport},
-    entry::{Entry, Status},
+    entry::{Entry, Status, StringId},
     error::{Error, Result},
     game::{Game, language_name},
 };

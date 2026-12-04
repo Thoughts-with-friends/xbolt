@@ -65,7 +65,7 @@ pub fn parse(bytes: &[u8], path: &Path) -> Result<Vec<DictEntry>> {
             *s = rec.get(p + 4..p + 4 + l).ok_or_else(|| invalid("truncated string"))?;
             p += 4 + l;
         }
-        let [record, form_id, _edid, field, source, dest] = strings;
+        let [record, form_id, edid, field, source, dest] = strings;
         let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         let (source, dest) = (text(source), text(dest));
         if source.trim().is_empty() || dest.trim().is_empty() || source == dest {
@@ -80,9 +80,11 @@ pub fn parse(bytes: &[u8], path: &Path) -> Result<Vec<DictEntry>> {
                 .unwrap_or(0),
             record: sig(record),
             field: sig(field),
+            edid: Some(text(edid)).filter(|e| !e.is_empty()),
             params: Params(Params::TRANSLATED),
             source,
             dest,
+            ..DictEntry::default()
         });
     }
     Ok(out)

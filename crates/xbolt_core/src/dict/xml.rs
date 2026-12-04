@@ -57,6 +57,9 @@ pub fn parse(text: &str, path: &Path) -> Result<(XmlParams, Vec<DictEntry>)> {
                             .map_err(|e| err(e.to_string()))?;
                         match a.key.as_ref() {
                             "List" => entry.list = v.parse().unwrap_or(0),
+                            // The form id without its master index (as xbolt reads
+                            // xTranslator's exports; not checked against xTranslator).
+                            "sID" => entry.form_id = u32::from_str_radix(&v, 16).unwrap_or(0) & 0x00FF_FFFF,
                             "Partial" => {
                                 entry.params = Params(match v.as_ref() {
                                     "1" => Params::INCOMPLETE,
@@ -99,6 +102,7 @@ pub fn parse(text: &str, path: &Path) -> Result<(XmlParams, Vec<DictEntry>)> {
                             match field {
                                 "Source" => e.source = text,
                                 "Dest" => e.dest = text,
+                                "EDID" => e.edid = Some(text).filter(|t| !t.is_empty()),
                                 "REC" => {
                                     if let Some((r, f)) = text.split_once(':') {
                                         e.record = sig4(r);
@@ -154,7 +158,15 @@ pub fn to_string(params: &XmlParams, entries: &[DictEntry]) -> String {
         } else {
             ""
         };
-        let _ = write!(out, "    <String List=\"{}\"{partial}>", e.list);
+        let sid = if e.form_id == 0 {
+            String::new()
+        } else {
+            format!(" sID=\"{:06X}\"", e.form_id & 0x00FF_FFFF)
+        };
+        let _ = write!(out, "    <String List=\"{}\"{sid}{partial}>", e.list);
+        if let Some(edid) = &e.edid {
+            let _ = write!(out, "<EDID>{}</EDID>", escape(edid));
+        }
         if let (Some(r), Some(f)) = (e.record, e.field) {
             let _ = write!(
                 out,

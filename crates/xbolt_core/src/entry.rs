@@ -35,6 +35,19 @@ impl Status {
     }
 }
 
+/// Where a text is stored in a plugin or string table, as xTranslator's
+/// dictionaries record it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct StringId {
+    /// Form id of the record, as stored in the plugin (the top byte indexes
+    /// its masters); 0 for string tables.
+    pub form_id: u32,
+    /// Occurrence of the field in the record (0-based).
+    pub index: u16,
+    /// Id in the string table (localized plugins and string tables); 0 for inline texts.
+    pub string_id: u32,
+}
+
 /// One translatable text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
@@ -51,6 +64,8 @@ pub struct Entry {
     pub record: Option<(Sig, Sig)>,
     /// The string table of the text (for dictionaries).
     pub list: StringList,
+    /// Where a plugin or string-table text is stored, to import translations by id.
+    pub id: Option<StringId>,
     /// `false` for texts that are probably identifiers (e.g. Papyrus strings
     /// passed to functions that take names). Batch translation skips them.
     pub translatable: bool,

@@ -101,14 +101,14 @@ pub fn parse(bytes: &[u8], path: &Path) -> Result<Vec<DictEntry>> {
                 ..DictEntry::default()
             };
             if version >= 2 {
-                r.u32()?; // string id
+                e.string_id = r.u32()?;
                 e.form_id = r.u32()?;
                 if version >= 5 {
                     e.record = Some(r.sig()?).filter(|s| *s != [0; 4]);
                 }
                 e.field = Some(r.sig()?).filter(|s| *s != [0; 4]);
                 if version >= 3 {
-                    r.u16()?;
+                    e.index = r.u16()?;
                 }
                 if version >= 4 {
                     r.u16()?;
@@ -153,11 +153,11 @@ pub fn to_bytes(entries: &[DictEntry]) -> Vec<u8> {
     out.extend_from_slice(&0u32.to_le_bytes()); // collab labels
     for e in entries {
         out.push(e.list);
-        out.extend_from_slice(&0u32.to_le_bytes()); // string id
+        out.extend_from_slice(&e.string_id.to_le_bytes());
         out.extend_from_slice(&e.form_id.to_le_bytes());
         out.extend_from_slice(&e.record.unwrap_or(*b"\0\0\0\0"));
         out.extend_from_slice(&e.field.unwrap_or(*b"\0\0\0\0"));
-        out.extend_from_slice(&0u16.to_le_bytes()); // index
+        out.extend_from_slice(&e.index.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes()); // index max
         out.extend_from_slice(&0u32.to_le_bytes()); // edid hash
         out.push(0); // collab id
@@ -188,9 +188,12 @@ mod tests {
                 form_id: 0x0001_2EB7,
                 record: Some(*b"WEAP"),
                 field: Some(*b"FULL"),
+                string_id: 7,
+                index: 2,
                 params: Params(Params::TRANSLATED),
                 source: "Iron Sword".into(),
                 dest: "鉄の剣".into(),
+                ..DictEntry::default()
             },
             DictEntry {
                 list: 1,

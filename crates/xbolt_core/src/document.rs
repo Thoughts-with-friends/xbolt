@@ -7,7 +7,7 @@ use std::{
 use xbolt_esp::{Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile};
 
 use crate::{
-    Backup, Entry, Error, Game, Result, papyrus,
+    Backup, Entry, Error, Game, Result, StringId, papyrus,
     text::{self, Line, TextEncoding, TextKind},
 };
 
@@ -201,6 +201,10 @@ impl Document {
                     .map(|(id, s)| {
                         let mut e = Entry::new(s.clone(), format!("{} {id:08X}", list.extension()));
                         e.list = list;
+                        e.id = Some(StringId {
+                            string_id: *id,
+                            ..StringId::default()
+                        });
                         e
                     })
                     .collect();
@@ -310,6 +314,14 @@ impl Document {
                 e.edid.clone_from(&s.edid);
                 e.record = Some((s.record, s.field));
                 e.list = s.list;
+                e.id = Some(StringId {
+                    form_id: s.form_id,
+                    index: s.index,
+                    string_id: match s.location {
+                        xbolt_esp::StringLocation::Localized(id) => id,
+                        xbolt_esp::StringLocation::Inline => 0,
+                    },
+                });
                 e
             })
             .collect();
