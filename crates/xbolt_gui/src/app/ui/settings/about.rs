@@ -51,7 +51,10 @@ impl App {
             ui.label(i18n.t(K::CreditPlamo));
             ui.hyperlink_to("NOTICE", format!("{REPO}/blob/main/crates/xbolt_plamo/NOTICE.md"));
         });
-        ui.label(i18n.t(K::CreditFormats));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(i18n.t(K::CreditFormats));
+            ui.hyperlink_to("NOTICE", format!("{REPO}/blob/main/crates/xbolt_core/NOTICE.md"));
+        });
         ui.horizontal_wrapped(|ui| {
             ui.label(widgets::muted(ui, "Built with"));
             ui.hyperlink_to("egui", "https://github.com/emilk/egui");

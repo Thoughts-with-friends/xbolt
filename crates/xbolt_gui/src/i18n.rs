@@ -228,7 +228,7 @@ keys! {
     LicenseLabel => "License",
     Credits => "Credits",
     CreditPlamo => "PLaMo 3 support adapted from plamo-translate-desktop by Hideyuki Tanaka (MIT)",
-    CreditFormats => "Reads the dictionaries of xTranslator and ESP-ESM Translator",
+    CreditFormats => "Dictionary formats and record data from xTranslator by McGuffin (MPL-2.0); reads ESP-ESM Translator's dictionaries",
     BuildInfo => "Build",
     HeuristicMin => "Heuristic translation: least similarity",
     HeuristicMinHover => "Untranslated strings get the translation of the most similar dictionary pair at least this similar. Exact matches are marked translated, the others \"to review\", with their similarity shown in color.",

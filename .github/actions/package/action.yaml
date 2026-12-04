@@ -34,6 +34,8 @@ runs:
         cp "$dir/$exe" README.md "build/${{ inputs.name }}/"
         cp -r LICENSES "build/${{ inputs.name }}/"
         cp crates/xbolt_plamo/NOTICE.md "build/${{ inputs.name }}/NOTICE-plamo.md"
+        cp crates/xbolt_core/NOTICE.md "build/${{ inputs.name }}/NOTICE-core.md"
+        cp crates/xbolt_esp/NOTICE.md "build/${{ inputs.name }}/NOTICE-esp.md"
 
     - name: Zip
       id: zip

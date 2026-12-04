@@ -6,7 +6,8 @@ the doc comment of the module that reads them; this file points there.
 
 ## Licensing
 
-- xbolt is `MIT OR Apache-2.0` (`LICENSES/`).
+- xbolt is `MIT OR Apache-2.0` (`LICENSES/`), except the files written from
+  xTranslator's source, which are under the MPL-2.0 (below).
 - No GPL code is copied in. (d-merge's GUI, which xbolt's UI conventions resemble,
   is GPL: only ideas are shared, no code.)
 - A file holding code adapted from someone else's project starts with
@@ -20,8 +21,21 @@ the doc comment of the module that reads them; this file points there.
 
 ### xTranslator
 
-The tool xbolt reimplements (by McGuffin). Its behaviour and file formats were
-studied from an installation and its files. No code is taken from it.
+The tool xbolt reimplements (by McGuffin), MPL-2.0. Its behaviour was studied
+from an installation and its files, and its file formats and some data from
+its source ([MGuffin/xTranslator](https://github.com/MGuffin/xTranslator),
+commit `9aa38d6`).
+
+- **Licensing:** the MPL-2.0 is a file-level copyleft. The files written from
+  its source are kept apart and stay under the MPL-2.0, with SPDX headers:
+  - `xbolt_core`: `dict/sst.rs`, `dict/cache.rs`, `dict/xml.rs`,
+    `papyrus_no_translation.txt`
+  - `xbolt_esp`: `skyrim_defs.txt`
+  - Each crate's `NOTICE.md` says which xTranslator file each came from. The
+    rest of these crates is MIT OR Apache-2.0; their license field (and
+    `xbolt_gui`'s, which links them) is `(MIT OR Apache-2.0) AND MPL-2.0`.
+  - New code taken from xTranslator goes into such files, never into the
+    others.
 
 - **Modes:** one per game (Skyrim LE, Skyrim SE/AE, Fallout 4, Fallout 76,
   Fallout NV, Starfield). Each mode has its own string encodings, string-table

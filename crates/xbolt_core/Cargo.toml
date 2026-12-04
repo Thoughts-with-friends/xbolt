@@ -4,7 +4,7 @@ description            = "Translation model for xbolt: dictionaries (SST/XML), t
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true
-license.workspace      = true
+license                = "(MIT OR Apache-2.0) AND MPL-2.0" # MPL-2.0: the files in NOTICE.md
 rust-version.workspace = true
 
 [dependencies]

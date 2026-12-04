@@ -5,6 +5,7 @@
 //! vocabulary caches (`.cache`, see [`vocabulary`]) and ESP-ESM Translator
 //! dictionaries (`.eet`, see [`eet`]).
 
+mod cache;
 pub mod eet;
 pub mod heuristic;
 pub mod import;

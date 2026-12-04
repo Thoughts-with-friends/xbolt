@@ -49,7 +49,7 @@
   "copy_dest": "訳文をコピー",
   "copy_source": "原文をコピー",
   "cpu_build": "このビルドは CPU のみで動きます（GPU を使うには plamo-vulkan か plamo-cuda feature でビルド）。",
-  "credit_formats": "xTranslator と ESP-ESM Translator の辞書を読み込める",
+  "credit_formats": "辞書の形式とレコードのデータは McGuffin 氏の xTranslator から（MPL-2.0）。ESP-ESM Translator の辞書も読み込める",
   "credit_plamo": "PLaMo 3 対応は Hideyuki Tanaka 氏の plamo-translate-desktop (MIT) を元にしている",
   "credits": "クレジット",
   "custom_font": "フォントファイル",

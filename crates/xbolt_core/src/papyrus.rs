@@ -13,89 +13,23 @@ use papyrus_pex::{
     pex::{FunctionInfo, OpCode, StringId, VariableValue},
 };
 
-/// Functions (lowercase) whose string arguments are identifiers, not text.
-const NO_TRANSLATION_FUNCTIONS: &[&str] = &[
-    "advanceskill",
-    "debug.sendanimationevent",
-    "damageactorvalue",
-    "damageav",
-    "forceactorvalue",
-    "forceav",
-    "getactorvalue",
-    "getactorvaluepercentage",
-    "getanimationvariablebool",
-    "getanimationvariablefloat",
-    "getanimationvariableint",
-    "getav",
-    "getavpercentage",
-    "getbaseactorvalue",
-    "getbaseav",
-    "getformfromfile",
-    "getmodbyname",
-    "getnodeposition",
-    "getnodescale",
-    "getstate",
-    "gotostate",
-    "hasnode",
-    "isanimationplaying",
-    "modactorvalue",
-    "modav",
-    "playanimation",
-    "playanimationandwait",
-    "playgamebryoanimation",
-    "playimpacteffect",
-    "playsubgraphanimation",
-    "registerforanimationevent",
-    "registerformodevent",
-    "registerforcontrol",
-    "registerforcameraevent",
-    "restoreactorvalue",
-    "restoreav",
-    "sendanimationevent",
-    "sendmodevent",
-    "setactorvalue",
-    "setanimationvariablebool",
-    "setanimationvariablefloat",
-    "setanimationvariableint",
-    "setav",
-    "setgameflag",
-    "setinifloat",
-    "setinibool",
-    "setiniint",
-    "setinistring",
-    "setnodescale",
-    "setsubgraphfloatvariable",
-    "splinetranslatetorefnode",
-    "startcombat",
-    "translatetorefnode",
-    "unregisterforanimationevent",
-    "unregisterformodevent",
-    "getintvalue",
-    "setintvalue",
-    "getfloatvalue",
-    "setfloatvalue",
-    "getstringvalue",
-    "setstringvalue",
-    "hasintvalue",
-    "hasstringvalue",
-    "unsetintvalue",
-    "unsetstringvalue",
-    "jmap.getint",
-    "jvalue.readfromfile",
-    "openuserlog",
-    "traceuser",
-    "trace",
-    "traceconditional",
-    "traceandbox",
-];
+/// Functions (lowercase), one per line, whose string arguments are
+/// identifiers, not text. From xTranslator, under the MPL-2.0: see the file.
+const NO_TRANSLATION_FUNCTIONS: &str = include_str!("papyrus_no_translation.txt");
+
+/// [`NO_TRANSLATION_FUNCTIONS`] without its comments.
+fn no_translation_functions() -> impl Iterator<Item = &'static str> {
+    NO_TRANSLATION_FUNCTIONS
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
 
 /// Whether a function takes identifier strings.
 pub fn is_no_translation_function(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let short = lower.rsplit('.').next().unwrap_or(&lower);
-    NO_TRANSLATION_FUNCTIONS
-        .iter()
-        .any(|f| f.eq_ignore_ascii_case(&lower) || f.eq_ignore_ascii_case(short))
+    no_translation_functions().any(|f| f.eq_ignore_ascii_case(&lower) || f.eq_ignore_ascii_case(short))
 }
 
 /// Heuristic: a string without spaces that looks like an identifier or a path

@@ -32,30 +32,9 @@ pub struct FieldDefs {
 }
 
 /// Skyrim (LE and SE) text fields, as `FIELD=RECORD=LIST` with optional `*`
-/// (not null) and `-proc` suffixes. `****` matches any record.
-const SKYRIM_DEFS: &str = "\
-DNAM=MGEF=0
-NAM1=INFO=2*
-SHRT=NPC_=0
-CNAM=QUST=1
-CNAM=BOOK=1
-TNAM=WOOP=0
-NNAM=QUST=0
-ITXT=MESG=0
-RDMP=REGN=0
-RNAM=ACTI=0
-RNAM=FLOR=0
-RNAM=INFO=0*
-BPTN=BPTD=0
-MNAM=FACT=0
-FNAM=FACT=0
-DESC=LSCR=0
-DATA=GMST=0-gmst
-EPFD=PERK=0-perk
-EPF2=PERK=0
-FULL=****=0
-DESC=****=1
-";
+/// (not null) and `-proc` suffixes. `****` matches any record. From
+/// xTranslator, under the MPL-2.0: see the file.
+const SKYRIM_DEFS: &str = include_str!("skyrim_defs.txt");
 
 impl FieldDefs {
     /// The definitions for Skyrim LE/SE/AE.

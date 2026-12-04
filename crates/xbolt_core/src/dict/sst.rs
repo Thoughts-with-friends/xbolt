@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// SPDX-FileCopyrightText: McGuffin
+//
+// Written from the source of xTranslator (https://github.com/MGuffin/xTranslator), commit 9aa38d6,
+// licensed MPL-2.0. This file stays under the MPL-2.0; see NOTICE.md.
+
 //! xTranslator binary dictionaries (`.sst`), versions 1 to 8.
 //!
 //! ```text

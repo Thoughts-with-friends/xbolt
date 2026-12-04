@@ -24,5 +24,7 @@ cargo run --release --features plamo    # with PLaMo 3 (needs CMake, a C++ compi
 
 ## License
 
-MIT OR Apache-2.0 ([LICENSES](LICENSES)). Parts adapted from other projects
-are listed in [NOTES.md](NOTES.md) and their `NOTICE.md` files.
+MIT OR Apache-2.0 ([LICENSES](LICENSES)), except a few files written from
+[xTranslator](https://github.com/MGuffin/xTranslator)'s source, which are under
+the MPL-2.0. Parts adapted from other projects are listed in
+[NOTES.md](NOTES.md) and their `NOTICE.md` files.
