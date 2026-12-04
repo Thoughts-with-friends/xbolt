@@ -35,7 +35,12 @@ fn main() {
             .is_some_and(|e| ["esp", "esm", "esl"].contains(&e.to_ascii_lowercase().as_str()));
         if is_plugin {
             let bytes = std::fs::read(path).unwrap_or_default();
-            match xbolt_core::esp::Plugin::parse(&bytes).and_then(|p| p.to_bytes()) {
+            let written = if xbolt_core::esp::tes3::is_tes3(&bytes) {
+                xbolt_core::esp::tes3::Tes3Plugin::parse(&bytes).and_then(|p| p.to_bytes())
+            } else {
+                xbolt_core::esp::Plugin::parse(&bytes).and_then(|p| p.to_bytes())
+            };
+            match written {
                 Ok(b) => println!("round trip: {}", if b == bytes { "identical" } else { "DIFFERENT" }),
                 Err(e) => println!("round trip: {e}"),
             }

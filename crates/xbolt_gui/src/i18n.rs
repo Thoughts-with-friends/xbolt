@@ -255,6 +255,10 @@ keys! {
     AutoApplyDict => "Apply the dictionary when a file is opened",
     AutoApplyDictHover => "Applies the mode's dictionary to each file as soon as it is opened (or once the dictionary is loaded), like the Apply dictionary button.",
     PickModelFile => "Choose a .gguf file…",
+    PairPlugins => "From a translated plugin",
+    PairPluginsHover => "Pairs the texts of a plugin (Morrowind.esm) with those of its translation (a Japanese Morrowind.esp), record by record, into a dictionary of this game.",
+    PairSource => "The original plugin",
+    PairDest => "Its translation",
 }
 
 /// The loaded GUI translation.

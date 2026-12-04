@@ -52,16 +52,19 @@ pub enum Game {
     Fallout76,
     FalloutNV,
     Starfield,
+    /// Morrowind (`TES3` plugins, read by the original engine or OpenMW).
+    Morrowind,
 }
 
 impl Game {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Skyrim,
         Self::SkyrimSE,
         Self::Fallout4,
         Self::Fallout76,
         Self::FalloutNV,
         Self::Starfield,
+        Self::Morrowind,
     ];
 
     /// The folder name xTranslator uses for the game.
@@ -73,6 +76,7 @@ impl Game {
             Self::Fallout76 => "Fallout76",
             Self::FalloutNV => "FalloutNV",
             Self::Starfield => "Starfield",
+            Self::Morrowind => "Morrowind",
         }
     }
 
@@ -89,6 +93,7 @@ impl Game {
             Self::Fallout76 => "Fallout 76",
             Self::FalloutNV => "Fallout NV",
             Self::Starfield => "Starfield",
+            Self::Morrowind => "Morrowind",
         }
     }
 
@@ -96,7 +101,8 @@ impl Game {
     /// `Data/<game>/codepage.txt`.
     pub fn encoding(self, lang: &str) -> Encoding {
         match self {
-            Self::Skyrim | Self::FalloutNV => Encoding::legacy(lang),
+            // Japanese translations of Morrowind (for OpenMW) are UTF-8.
+            Self::Skyrim | Self::FalloutNV | Self::Morrowind => Encoding::legacy(lang),
             Self::Fallout4 | Self::Fallout76 if lang.eq_ignore_ascii_case("english") => Encoding::legacy(lang),
             _ => Encoding::for_language(lang),
         }
@@ -135,7 +141,7 @@ impl Game {
             ],
             Self::Fallout76 => &["SeventySix"],
             // Not localized: no string tables.
-            Self::FalloutNV => &[],
+            Self::FalloutNV | Self::Morrowind => &[],
             Self::Starfield => &[
                 "Starfield",
                 "Constellation",

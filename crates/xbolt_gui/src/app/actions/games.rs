@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use xbolt_core::{Game, dict::vocabulary, xtranslator};
+use xbolt_core::{Document, Game, dict::vocabulary, xtranslator};
 use xbolt_translate::ProviderKind;
 
 use crate::{
@@ -83,6 +83,48 @@ impl App {
                 })
                 .collect();
             Msg::VocabularyBuilt { game, lines }
+        });
+    }
+
+    /// Builds a dictionary of `game` from a plugin and its translation (a
+    /// translated copy of the game's master, say) into its cache folder.
+    pub(crate) fn pair_plugins_dialog(&mut self, game: Game) {
+        let pick = |title: &str| {
+            rfd::FileDialog::new()
+                .set_title(title)
+                .add_filter("esp/esm", &["esp", "esm", "esl"])
+                .pick_file()
+        };
+        let Some(source) = pick(self.t(crate::i18n::K::PairSource)) else {
+            return;
+        };
+        let Some(dest) = pick(self.t(crate::i18n::K::PairDest)) else {
+            return;
+        };
+        let gs = self.s.game(game);
+        self.vocab_building = true;
+        self.log(format!("{game}: {} + {}", source.display(), dest.display()));
+        self.background(move || {
+            let line = (|| {
+                let s = Document::open(&source, game, &gs.source_lang).map_err(|e| e.to_string())?;
+                let d = Document::open(&dest, game, &gs.dest_lang).map_err(|e| e.to_string())?;
+                let pairs = xbolt_core::dict::pair::pair(&s, &d);
+                let stem = dest
+                    .file_stem()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let dir = cache_dir(game);
+                std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                let path = dir.join(vocabulary::cache_file_name(&stem, &gs.source_lang, &gs.dest_lang));
+                std::fs::write(&path, vocabulary::cache_to_bytes(&pairs))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                Ok::<_, String>(format!("{game}: {} → {} ({})", d.name(), path.display(), pairs.len()))
+            })()
+            .unwrap_or_else(|e| format!("{game}: {e}"));
+            Msg::VocabularyBuilt {
+                game,
+                lines: vec![line],
+            }
         });
     }
 

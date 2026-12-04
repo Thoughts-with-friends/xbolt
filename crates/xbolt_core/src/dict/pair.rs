@@ -1,0 +1,162 @@
+//! Dictionaries made from a plugin and its translation: the texts of the same
+//! record and field in both are a pair. Records are matched by form id, or by
+//! id in Morrowind, whose plugins have no form ids (a translation that renames
+//! dialogue topics keeps the ids of the responses: `INAM`).
+//!
+//! Also OpenMW's translation files (`Morrowind.cel`, `.top`, `.mrk`): lines of
+//! `source<TAB>translation` for cell names and dialogue topics.
+
+use std::{collections::HashMap, path::Path};
+
+use super::{DictEntry, Params};
+use crate::{Document, Entry, Error, Game, Result};
+
+/// What pairs an entry with its translation in the other document.
+fn key(game: Game, e: &Entry) -> Option<(String, [u8; 4], [u8; 4], u16)> {
+    let (record, field) = e.record?;
+    let id = e.id?;
+    let name = if game == Game::Morrowind {
+        e.edid.clone()?
+    } else {
+        format!("{:08X}", id.form_id)
+    };
+    Some((name, record.0, field.0, id.index))
+}
+
+/// The pairs of `source` and its translation `dest`: texts of the same
+/// record and field that differ (repeated pairs once).
+pub fn pair(source: &Document, dest: &Document) -> Vec<DictEntry> {
+    let translated: HashMap<_, &Entry> = dest
+        .entries
+        .iter()
+        .filter_map(|e| Some((key(dest.game, e)?, e)))
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    source
+        .entries
+        .iter()
+        .filter_map(|e| {
+            let d = translated.get(&key(source.game, e)?)?;
+            let (s, t) = (e.source.as_str(), d.source.as_str());
+            if s.trim().is_empty() || t.trim().is_empty() || s == t || !seen.insert((s, t)) {
+                return None;
+            }
+            Some(DictEntry {
+                list: e.list as u8,
+                record: e.record.map(|(r, _)| r.0),
+                field: e.record.map(|(_, f)| f.0),
+                edid: e.edid.clone(),
+                params: Params(Params::TRANSLATED),
+                source: s.to_owned(),
+                dest: t.to_owned(),
+                ..DictEntry::default()
+            })
+        })
+        .collect()
+}
+
+/// File extensions of OpenMW's translation files.
+pub const OPENMW_EXTENSIONS: &[&str] = &["cel", "top", "mrk"];
+
+/// Reads an OpenMW translation file: `source<TAB>translation` lines, UTF-8 or
+/// in a legacy code page.
+///
+/// # Errors
+/// When no line has a tab.
+pub fn parse_openmw(bytes: &[u8], path: &Path) -> Result<Vec<DictEntry>> {
+    let (text, _) = crate::text::decode(bytes);
+    let record = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cel")) {
+        *b"CELL"
+    } else {
+        *b"DIAL"
+    };
+    let entries: Vec<DictEntry> = text
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(s, d)| (s.trim(), d.trim()))
+        .filter(|(s, d)| !s.is_empty() && !d.is_empty() && s != d)
+        .map(|(s, d)| DictEntry {
+            record: Some(record),
+            field: Some(*b"NAME"),
+            params: Params(Params::TRANSLATED),
+            source: s.to_owned(),
+            dest: d.to_owned(),
+            ..DictEntry::default()
+        })
+        .collect();
+    if entries.is_empty() && !text.trim().is_empty() {
+        return Err(Error::Other(format!(
+            "{}: no `source<TAB>translation` line",
+            path.display()
+        )));
+    }
+    Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::esp::{
+        Sig, Subrecord,
+        tes3::{Tes3Plugin, Tes3Record},
+    };
+
+    fn plugin(dir: &Path, name: &str, sword: &str, line: &str) -> std::path::PathBuf {
+        let rec = |sig: &str, subs: Vec<(&str, Vec<u8>)>| Tes3Record {
+            sig: Sig::new(sig),
+            unknown: 0,
+            flags: 0,
+            subrecords: subs
+                .into_iter()
+                .map(|(s, d)| Subrecord {
+                    sig: Sig::new(s),
+                    data: d,
+                })
+                .collect(),
+        };
+        let z = |s: &str| [s.as_bytes(), b"\0"].concat();
+        let p = Tes3Plugin {
+            records: vec![
+                rec("TES3", vec![("HEDR", vec![0; 300])]),
+                // The translation renames the topic: the response keeps its id.
+                rec("DIAL", vec![("NAME", z(if line.is_ascii() { "rumors" } else { "噂" }))]),
+                rec("INFO", vec![("INAM", z("42")), ("NAME", line.as_bytes().to_vec())]),
+                rec("WEAP", vec![("NAME", z("sword")), ("FNAM", z(sword))]),
+            ],
+        };
+        let path = dir.join(name);
+        std::fs::write(&path, p.to_bytes().unwrap()).unwrap();
+        path
+    }
+
+    #[test]
+    fn pairs_morrowind_plugins_by_id() {
+        let dir = std::env::temp_dir().join(format!("xbolt_pair_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let en = plugin(&dir, "en.esm", "Iron Sword", "Nothing to report.");
+        let ja = plugin(&dir, "ja.esp", "鉄の剣", "特に何もない。");
+        // The mode does not matter: TES3 files are Morrowind's.
+        let en = Document::open(&en, Game::SkyrimSE, "english").unwrap();
+        let ja = Document::open(&ja, Game::Morrowind, "japanese").unwrap();
+        assert_eq!(en.game, Game::Morrowind);
+        let p = pair(&en, &ja);
+        let got: Vec<_> = p.iter().map(|e| (e.source.as_str(), e.dest.as_str())).collect();
+        assert_eq!(
+            got,
+            [("Nothing to report.", "特に何もない。"), ("Iron Sword", "鉄の剣")]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn openmw_files() {
+        let e = parse_openmw(
+            "\u{feff}Balmora\tバルモラ\r\nSame\tSame\n".as_bytes(),
+            Path::new("x.cel"),
+        )
+        .unwrap();
+        assert_eq!(e.len(), 1);
+        assert_eq!((e[0].source.as_str(), e[0].dest.as_str()), ("Balmora", "バルモラ"));
+        assert_eq!(e[0].record, Some(*b"CELL"));
+    }
+}

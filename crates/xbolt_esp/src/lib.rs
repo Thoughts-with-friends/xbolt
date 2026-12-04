@@ -1,6 +1,7 @@
 //! Reader and writer for Bethesda plugins (`.esp`, `.esm`, `.esl`) of the
 //! Skyrim / Fallout 4 generation (24-byte record and group headers) and for
-//! their localized string tables (`.strings`, `.dlstrings`, `.ilstrings`).
+//! their localized string tables (`.strings`, `.dlstrings`, `.ilstrings`);
+//! Morrowind's plugins in [`tes3`].
 //!
 //! The plugin model is lossless: records that are not modified are written back
 //! byte for byte (compressed data included), so a round trip reproduces the
@@ -19,6 +20,7 @@ mod encoding;
 mod error;
 mod plugin;
 mod strings;
+pub mod tes3;
 
 pub use self::{
     defs::{FieldDef, FieldDefs, FieldProc},

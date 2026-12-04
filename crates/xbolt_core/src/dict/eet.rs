@@ -110,6 +110,7 @@ pub fn game(path: &Path) -> Option<Game> {
         "fallout76" | "fo76" => Game::Fallout76,
         "falloutnv" | "fnv" => Game::FalloutNV,
         "starfield" => Game::Starfield,
+        "morrowind" | "tes3" => Game::Morrowind,
         _ => return None,
     })
 }
@@ -120,7 +121,7 @@ pub fn names_unsupported_game(path: &Path) -> bool {
         .file_stem()
         .map(|s| s.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    ["oblivion", "morrowind", "fallout3"].iter().any(|g| stem.contains(g))
+    ["oblivion", "fallout3"].iter().any(|g| stem.contains(g))
 }
 
 #[cfg(test)]

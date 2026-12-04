@@ -10,6 +10,7 @@ pub mod eet;
 pub mod heuristic;
 pub mod import;
 pub mod markup;
+pub mod pair;
 pub mod sst;
 pub mod vocabulary;
 pub mod xml;
@@ -122,8 +123,8 @@ pub fn languages_from_file_name(path: &Path) -> Option<(String, String)> {
 /// `(source, dest)` language names.
 pub type LanguagePair = (String, String);
 
-/// Reads one dictionary file (`.sst`, `.xml`, a vocabulary `.cache`, or an
-/// ESP-ESM Translator `.eet`).
+/// Reads one dictionary file (`.sst`, `.xml`, a vocabulary `.cache`, an
+/// ESP-ESM Translator `.eet`, or an OpenMW `.cel`/`.top`/`.mrk`).
 ///
 /// # Errors
 /// On I/O failure or malformed data.
@@ -138,6 +139,7 @@ pub fn read_file(path: &Path) -> Result<(Vec<DictEntry>, Option<LanguagePair>)> 
         "sst" => Ok((sst::parse(&bytes, path)?, languages_from_file_name(path))),
         vocabulary::CACHE_EXTENSION => Ok((vocabulary::parse_cache(&bytes, path)?, languages_from_file_name(path))),
         eet::EXTENSION => Ok((eet::parse(&bytes, path)?, eet::languages(path))),
+        e if pair::OPENMW_EXTENSIONS.contains(&e) => Ok((pair::parse_openmw(&bytes, path)?, None)),
         "xml" => {
             let text = crate::text::decode(&bytes).0;
             let (params, entries) = xml::parse(&text, path)?;
@@ -184,6 +186,7 @@ impl Dictionary {
                 p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                     ["sst", "xml", vocabulary::CACHE_EXTENSION, eet::EXTENSION]
                         .iter()
+                        .chain(pair::OPENMW_EXTENSIONS)
                         .any(|x| e.eq_ignore_ascii_case(x))
                 })
             })

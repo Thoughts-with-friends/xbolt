@@ -55,6 +55,7 @@ impl App {
     pub(super) fn games_tab(&mut self, ui: &mut egui::Ui) {
         let mut reload = false;
         let mut build = false;
+        let mut pair = false;
         let mut import = false;
         let mut add_dir = false;
         let mut add_files = false;
@@ -126,6 +127,10 @@ impl App {
             build = ui
                 .add_enabled(!building, Button::new(i18n.t(label)).small().primary())
                 .on_hover_text(i18n.t(K::BuildVocabularyHover))
+                .clicked();
+            pair = ui
+                .add_enabled(!building, Button::new(i18n.t(K::PairPlugins)).small())
+                .on_hover_text(i18n.t(K::PairPluginsHover))
                 .clicked();
         });
         let mut text = gs.vocabulary.join("\n");
@@ -234,7 +239,10 @@ impl App {
         }
         if add_files
             && let Some(f) = rfd::FileDialog::new()
-                .add_filter("sst/xml/cache/eet", &["sst", "xml", "cache", "eet"])
+                .add_filter(
+                    "sst/xml/cache/eet/cel/top/mrk",
+                    &["sst", "xml", "cache", "eet", "cel", "top", "mrk"],
+                )
                 .pick_files()
         {
             self.load_dictionary(game, crate::app::DictSource::Files(f), true);
@@ -244,6 +252,9 @@ impl App {
         }
         if build {
             self.build_vocabulary(game);
+        }
+        if pair {
+            self.pair_plugins_dialog(game);
         }
         if import {
             self.import_xtranslator_dialog();

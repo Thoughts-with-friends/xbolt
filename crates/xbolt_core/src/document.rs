@@ -4,7 +4,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use xbolt_esp::{Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile};
+use xbolt_esp::{
+    Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile,
+    tes3::{self, Tes3Plugin},
+};
 
 use crate::{
     Backup, Entry, Error, Game, Result, StringId, papyrus,
@@ -46,6 +49,11 @@ enum Backend {
         plugin: Box<Plugin>,
         strings: Vec<PluginString>,
         tables: Option<Box<[Option<StringsFile>; 3]>>,
+    },
+    /// A Morrowind plugin.
+    Tes3 {
+        plugin: Box<Tes3Plugin>,
+        strings: Vec<PluginString>,
     },
     Strings {
         file: StringsFile,
@@ -181,6 +189,8 @@ impl Document {
     ) -> Result<Self> {
         let ext = ext_of(path);
         let bytes = std::fs::read(path).map_err(Error::io(path))?;
+        // Morrowind's plugins are of one game only, whatever the mode.
+        let game = if tes3::is_tes3(&bytes) { Game::Morrowind } else { game };
         let enc = forced.map_or_else(
             || game.encoding(source_lang),
             |e| Encoding {
@@ -192,6 +202,11 @@ impl Document {
         let mut label = String::new();
         let mut newlines = None;
         let (kind, entries, backend) = match ext.as_str() {
+            "esp" | "esm" | "esl" if tes3::is_tes3(&bytes) => {
+                let (r, l) = Self::open_tes3(path, &bytes, enc)?;
+                label = l;
+                r
+            }
             "esp" | "esm" | "esl" => {
                 let (r, l) = Self::open_plugin(path, &bytes, &game.file_lang(source_lang), enc)?;
                 label = l;
@@ -360,6 +375,43 @@ impl Document {
                 },
             ),
             label,
+        ))
+    }
+
+    fn open_tes3(path: &Path, bytes: &[u8], enc: Encoding) -> Result<(Opened, String)> {
+        let plugin = Tes3Plugin::parse(bytes).map_err(|source| Error::Plugin {
+            path: path.to_owned(),
+            source,
+        })?;
+        let strings = plugin.extract_strings(enc);
+        let decoded = strings.iter().map(|s| s.decoded).max().unwrap_or_default();
+        let entries = strings
+            .iter()
+            .map(|s| {
+                let mut e = Entry::new(
+                    s.text.clone(),
+                    format!("{}:{} [{}]", s.record, s.field, s.edid.as_deref().unwrap_or_default()),
+                );
+                e.edid.clone_from(&s.edid);
+                e.record = Some((s.record, s.field));
+                e.id = Some(StringId {
+                    form_id: s.form_id,
+                    index: s.index,
+                    string_id: 0,
+                });
+                e
+            })
+            .collect();
+        Ok((
+            (
+                DocKind::Plugin { localized: false },
+                entries,
+                Backend::Tes3 {
+                    plugin: Box::new(plugin),
+                    strings,
+                },
+            ),
+            enc.name_of(decoded).to_owned(),
         ))
     }
 
@@ -546,6 +598,20 @@ impl Document {
                     put(&mut report, backup, out, &p.to_bytes().map_err(wrap)?)?;
                     report.written.push(out.to_owned());
                 }
+            }
+            Backend::Tes3 { plugin, strings } => {
+                let edits: HashMap<_, _> = self
+                    .changed()
+                    .map(|(i, e)| (strings[i].key(), e.dest.clone()))
+                    .collect();
+                let mut p = (**plugin).clone();
+                p.apply_strings(enc, &edits);
+                let bytes = p.to_bytes().map_err(|source| Error::Plugin {
+                    path: out.to_owned(),
+                    source,
+                })?;
+                put(&mut report, backup, out, &bytes)?;
+                report.written.push(out.to_owned());
             }
             Backend::Strings { file } => {
                 let mut t = file.clone();

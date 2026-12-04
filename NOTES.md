@@ -39,8 +39,19 @@ commit `9aa38d6`).
     others.
 
 - **Modes:** one per game (Skyrim LE, Skyrim SE/AE, Fallout 4, Fallout 76,
-  Fallout NV, Starfield). Each mode has its own string encodings, string-table
+  Fallout NV, Starfield, Morrowind). Each mode has its own string encodings, string-table
   names and dictionaries. See `xbolt_core::game`.
+- **Morrowind** (`xbolt_esp::tes3`): `TES3` plugins have 16-byte record
+  headers, 32-bit subrecord sizes, no groups and no form ids. Records are named
+  by `NAME` (`INAM` for dialogue responses). Cell names and dialogue topics are
+  ids that scripts refer to, so they are not offered for translation. OpenMW
+  translates them with `<master>.cel`, `.top` and `.mrk` (`source<TAB>text`),
+  which load as dictionaries. A translated copy of a master (a Japanese
+  `Morrowind.esp`) pairs with the master by record id into a dictionary
+  (Settings › Games › "From a translated plugin"). Checked against
+  Morrowind.esm and a Japanese translation: 29k pairs, and the dictionary
+  translates 99% of Morrowind.esm. Japanese translations for OpenMW are UTF-8.
+  `FACT:RNAM` is a 32-byte buffer, so a longer translation is cut.
 - **Installation layout**, read by the importer (`xbolt_core::xtranslator`):
   - `UserDictionaries/<game>/*.sst, *.xml`
   - `Cache/<game>/*.cache`
