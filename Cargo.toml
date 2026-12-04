@@ -1,0 +1,57 @@
+[workspace]
+resolver        = "3"
+members         = ["crates/*"]
+default-members = ["crates/xbolt_gui"]
+
+[workspace.package]
+version      = "0.1.0"
+authors      = ["SARDONYX"]
+edition      = "2024"
+rust-version = "1.96"
+license      = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+xbolt_bsa       = { path = "crates/xbolt_bsa" }
+xbolt_core      = { path = "crates/xbolt_core" }
+xbolt_esp       = { path = "crates/xbolt_esp" }
+xbolt_plamo     = { path = "crates/xbolt_plamo" }
+xbolt_translate = { path = "crates/xbolt_translate" }
+
+papyrus_lexer = { git = "https://github.com/SARDONYX-sard/papyrus_analyzer" }
+papyrus_pex   = { git = "https://github.com/SARDONYX-sard/papyrus_analyzer" }
+
+aho-corasick = "1.1.5"
+arboard      = { version = "3.7", default-features = false }
+eframe       = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui         = { version = "0.38.0", features = ["serde"] }
+egui_extras  = "0.38.0"
+encoding_rs  = "0.8.44"
+flate2       = "1.1"
+font-kit     = "0.14.3"
+lz4_flex     = { version = "0.14.2", default-features = false, features = ["frame", "safe-decode", "std"] }
+# Pinned to llama-cpp-rs main, as plamo-translate-desktop does: the crates.io release (0.1.161)
+# vendors llama.cpp 0.6.0, which lacks the `plamo3` tokenizer of the PLaMo 3 Translate GGUF files.
+llama-cpp-2  = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "0364f5da1c6a6ee37f507031f116ce4a09b28594", default-features = false }
+image        = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+quick-xml    = "0.42.0"
+rayon        = "1.12.0"
+reqwest      = { version = "0.13.5", default-features = false, features = ["http2", "json", "query", "rustls", "system-proxy"] }
+rfd          = "0.18.0"
+serde        = { version = "1.0.229", features = ["derive"] }
+serde_json   = "1.0.154"
+thiserror    = "2.0.21"
+tokio        = { version = "1.54.1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util   = "0.7.20"
+walkdir      = "2.5.1"
+window-vibrancy = "0.8.1"
+winnow       = "1.0.5"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto           = "thin"
+codegen-units = 1

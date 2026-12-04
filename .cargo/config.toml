@@ -1,0 +1,5 @@
+# llama.cpp (a git submodule of llama-cpp-rs, used by the `plamo` feature) has paths longer than
+# Windows' 260 characters, which cargo's built-in git cannot check out. The git command line can,
+# with `git config --global core.longpaths true`.
+[net]
+git-fetch-with-cli = true
