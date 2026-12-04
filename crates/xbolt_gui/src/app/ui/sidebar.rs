@@ -67,11 +67,9 @@ impl App {
                                     }
                                 });
                                 ui.separator();
-                                let heuristic = self.heuristic.is_some();
                                 for (a, k, enabled) in [
                                     (FileAction::Save, K::Save, true),
                                     (FileAction::SaveAs, K::SaveAs, true),
-                                    (FileAction::Import, K::ImportTranslation, !heuristic),
                                     (FileAction::ExportSst, K::ExportSst, true),
                                     (FileAction::ExportXml, K::ExportXml, true),
                                 ] {
@@ -101,7 +99,6 @@ impl App {
                 match action {
                     Some((i, FileAction::Save)) => self.save_doc(i, false),
                     Some((i, FileAction::SaveAs)) => self.save_doc(i, true),
-                    Some((i, FileAction::Import)) => self.import_translation_dialog(i),
                     Some((i, FileAction::ExportSst)) => self.export_dictionary(i, false),
                     Some((i, FileAction::ExportXml)) => self.export_dictionary(i, true),
                     None => {}
@@ -133,7 +130,7 @@ impl App {
                         .add(Button::new(format!("+ {}", self.i18n.t(K::Files))).small())
                         .clicked()
                         && let Some(f) = rfd::FileDialog::new()
-                            .add_filter("sst/xml/cache/eet", &["sst", "xml", "cache", "eet"])
+                            .add_filter(crate::app::DICT_FILTER.0, crate::app::DICT_FILTER.1)
                             .pick_files()
                     {
                         self.load_dictionary(self.game(), DictSource::Files(f), true);
@@ -186,7 +183,6 @@ impl App {
 enum FileAction {
     Save,
     SaveAs,
-    Import,
     ExportSst,
     ExportXml,
 }

@@ -85,7 +85,8 @@ const fn form(id: u32, mode: ImportMode) -> u32 {
 fn pair_key(p: &DictEntry, mode: ImportMode) -> Option<Key<'_>> {
     let rf = p.record.zip(p.field);
     match mode {
-        ImportMode::StringsOnly => Some(Key::Source(&p.source)),
+        // A pair of unknown source has no text to match.
+        ImportMode::StringsOnly => (!p.source.is_empty()).then_some(Key::Source(&p.source)),
         ImportMode::Edid | ImportMode::EdidStrings => {
             let (r, f) = rf?;
             Some(Key::Edid(p.edid.as_deref()?, r, f, p.index))
@@ -153,7 +154,8 @@ pub fn import(entries: &mut [Entry], pairs: &[DictEntry], opts: ImportOptions) -
             continue;
         };
         let p = &pairs[i];
-        let same_source = p.source == e.source;
+        // A pair of unknown source (a translated plugin) is taken as of this text.
+        let same_source = p.source == e.source || p.source.is_empty();
         if opts.mode.checks_source() && !same_source {
             continue;
         }

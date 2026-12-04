@@ -132,6 +132,8 @@ impl App {
             }
         }
         let gs = self.s.game(game);
+        // Translated plugins are in the language translated into.
+        let plugin_lang = gs.dest_lang.clone();
         let langs = self.s.only_matching_dicts.then_some((gs.source_lang, gs.dest_lang));
         self.background(move || {
             let mut dict = Dictionary::new();
@@ -140,10 +142,10 @@ impl App {
                 DictSource::Dir(d) => dict.load_dir(&d, l, Some(game)),
                 DictSource::Many { dirs, files } => {
                     let mut errors: Vec<_> = dirs.iter().flat_map(|d| dict.load_dir(d, l, Some(game))).collect();
-                    errors.extend(dict.load_files(&files, l, None));
+                    errors.extend(dict.load_files(&files, l, Some(game), &plugin_lang));
                     errors
                 }
-                DictSource::Files(f) => dict.load_files(&f, l, None),
+                DictSource::Files(f) => dict.load_files(&f, l, Some(game), &plugin_lang),
             };
             Msg::DictLoaded {
                 game,
@@ -176,13 +178,27 @@ impl App {
         gl
     }
 
-    /// Translates by exact matches in the current document, or in all (`all`),
-    /// each with the dictionary of its mode.
+    /// Translates the current document, or all (`all`), from every file of
+    /// the dictionary of its mode, matched as the toolbar says.
     pub(crate) fn apply_dictionary(&mut self, all: bool) {
+        use xbolt_core::dict::import::{ImportMode, ImportOptions, import};
+        let mode = self.s.apply_match;
         let mut n = 0;
         for i in 0..self.docs.len() {
-            if all || i == self.cur {
+            if !(all || i == self.cur) {
+                continue;
+            }
+            if mode == ImportMode::StringsOnly {
                 n += self.apply_dictionary_to(i);
+            } else if let Some(d) = self.docs.get_mut(i)
+                && let Some(dict) = self.dicts.get(&d.game)
+            {
+                let opts = ImportOptions {
+                    mode,
+                    overwrite: self.s.overwrite,
+                    reset: false,
+                };
+                n += import(&mut d.entries, dict.entries(), opts).applied;
             }
         }
         self.generation += 1;

@@ -174,9 +174,17 @@ impl Dictionary {
     }
 
     /// Imports every `.sst`, `.xml` and `.cache` under `dir`, in parallel. When `languages`
-    /// is given, files whose languages are known and differ are skipped.
+    /// is given, files whose languages are known and differ are skipped. With
+    /// `game`, ESP-ESM Translator dictionaries named for another game are
+    /// skipped (it keeps those of all games in one folder).
     /// Returns the files that failed.
     pub fn load_dir(&mut self, dir: &Path, languages: Option<(&str, &str)>, game: Option<Game>) -> Vec<Error> {
+        let other_game = |p: &Path| {
+            game.is_some_and(|g| {
+                p.extension().is_some_and(|e| e.eq_ignore_ascii_case(eet::EXTENSION))
+                    && (eet::game(p).is_some_and(|x| x != g) || eet::names_unsupported_game(p))
+            })
+        };
         let files: Vec<PathBuf> = walkdir::WalkDir::new(dir)
             .into_iter()
             .filter_map(std::result::Result::ok)
@@ -190,24 +198,35 @@ impl Dictionary {
                         .any(|x| e.eq_ignore_ascii_case(x))
                 })
             })
+            .filter(|p| !other_game(p))
             .collect();
-        self.load_files(&files, languages, game)
+        self.load_files(&files, languages, game, "")
     }
 
-    /// Imports the given dictionary files, in parallel. See [`Self::load_dir`].
-    /// With `game`, ESP-ESM Translator dictionaries named for another game are skipped.
-    pub fn load_files(&mut self, files: &[PathBuf], languages: Option<(&str, &str)>, game: Option<Game>) -> Vec<Error> {
-        // ESP-ESM Translator keeps the dictionaries of all games in one folder.
-        let other_game = |p: &Path| {
-            game.is_some_and(|g| {
-                p.extension().is_some_and(|e| e.eq_ignore_ascii_case(eet::EXTENSION))
-                    && (eet::game(p).is_some_and(|x| x != g) || eet::names_unsupported_game(p))
-            })
-        };
+    /// Imports the given dictionary files, in parallel. See [`Self::load_dir`]
+    /// (files picked by hand are taken whatever game they are named for).
+    ///
+    /// Translated plugins among `files` are read in `plugin_lang` (the
+    /// language they are in) and `game` (else their own, or Skyrim SE): see
+    /// [`pair::translated_plugin`].
+    pub fn load_files(
+        &mut self,
+        files: &[PathBuf],
+        languages: Option<(&str, &str)>,
+        game: Option<Game>,
+        plugin_lang: &str,
+    ) -> Vec<Error> {
         let results: Vec<_> = files
             .par_iter()
-            .filter(|p| !other_game(p))
-            .map(|p| (p, read_file(p)))
+            .map(|p| {
+                let r = if pair::is_plugin(p) {
+                    crate::Document::open(p, game.unwrap_or_default(), plugin_lang)
+                        .map(|d| (pair::translated_plugin(&d), None))
+                } else {
+                    read_file(p)
+                };
+                (p, r)
+            })
             .collect();
         let mut errors = Vec::new();
         for (path, r) in results {
@@ -239,8 +258,11 @@ impl Dictionary {
         for e in entries {
             #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
             let i = self.entries.len() as u32;
-            self.exact.entry(e.source.clone()).or_default().push(i);
-            self.loose.entry(normalize(&e.source)).or_default().push(i);
+            // Pairs of unknown source (translated plugins) are found by id only.
+            if !e.source.is_empty() {
+                self.exact.entry(e.source.clone()).or_default().push(i);
+                self.loose.entry(normalize(&e.source)).or_default().push(i);
+            }
             self.entries.push(e);
         }
     }

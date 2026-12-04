@@ -57,6 +57,38 @@ pub fn pairs_by_id(source: &Document, dest: &Document) -> Vec<DictEntry> {
         .collect()
 }
 
+/// The texts of a translated plugin as dictionary entries found by where
+/// they are (form id or id, record, field, occurrence): their source is
+/// unknown (empty), so only matching by id applies them.
+pub fn translated_plugin(dest: &Document) -> Vec<DictEntry> {
+    dest.entries
+        .iter()
+        .filter(|e| !e.source.trim().is_empty())
+        .map(|e| {
+            let id = e.id.unwrap_or_default();
+            DictEntry {
+                list: e.list as u8,
+                form_id: id.form_id,
+                record: e.record.map(|(r, _)| r.0),
+                field: e.record.map(|(_, f)| f.0),
+                string_id: id.string_id,
+                index: id.index,
+                edid: e.edid.clone(),
+                params: Params(Params::TRANSLATED),
+                source: String::new(),
+                dest: e.source.clone(),
+            }
+        })
+        .collect()
+}
+
+/// Whether `path` is a plugin (`.esp`, `.esm`, `.esl`).
+pub fn is_plugin(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["esp", "esm", "esl"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
 /// The pairs of `source` and its translation `dest` for a dictionary: texts
 /// of the same record and field that differ, repeated pairs once.
 pub fn pair(source: &Document, dest: &Document) -> Vec<DictEntry> {
@@ -168,6 +200,19 @@ mod tests {
         let r = import(&mut entries, &pairs_by_id(&en, &ja), opts);
         assert_eq!(r.applied, 2);
         assert_eq!(entries[1].dest, "鉄の剣");
+
+        // Loaded as a dictionary: by id only, the source being unknown.
+        let mut d = super::super::Dictionary::new();
+        let errors = d.load_files(&[dir.join("ja.esp")], None, Some(Game::Morrowind), "japanese");
+        assert!(errors.is_empty());
+        assert!(d.lookup("Iron Sword", None).is_none());
+        let mut entries = en.entries.clone();
+        let opts = ImportOptions {
+            mode: ImportMode::EdidStrings,
+            ..Default::default()
+        };
+        assert_eq!(import(&mut entries, d.entries(), opts).applied, 2);
+        assert_eq!(entries[0].dest, "特に何もない。");
         std::fs::remove_dir_all(&dir).ok();
     }
 

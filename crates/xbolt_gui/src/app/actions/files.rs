@@ -266,69 +266,6 @@ impl App {
         ));
     }
 
-    /// Asks for a dictionary file or a translated copy of the plugin, and
-    /// imports it into document `i` as the toolbar says (match, overwrite, reset).
-    pub(crate) fn import_translation_dialog(&mut self, i: usize) {
-        if i >= self.docs.len() || self.heuristic.is_some() {
-            return;
-        }
-        let Some(path) = rfd::FileDialog::new()
-            .set_title(self.t(K::ImportTranslation))
-            .add_filter(
-                "xTranslator / ESP-ESM Translator / esp",
-                &["sst", "xml", "eet", "esp", "esm", "esl", "cel", "top", "mrk"],
-            )
-            .pick_file()
-        else {
-            return;
-        };
-        let opts = dict::import::ImportOptions {
-            mode: self.s.import_mode,
-            overwrite: self.s.overwrite,
-            reset: self.s.import_reset,
-        };
-        self.import_translation(i, &path, opts);
-    }
-
-    /// Imports `path` into document `i`.
-    fn import_translation(&mut self, i: usize, path: &std::path::Path, opts: dict::import::ImportOptions) {
-        let Some(doc) = self.docs.get(i) else { return };
-        let is_plugin = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| ["esp", "esm", "esl"].iter().any(|x| e.eq_ignore_ascii_case(x)));
-        // A translated copy of the plugin: its texts where the plugin has them.
-        let pairs = if is_plugin {
-            let lang = self.s.game(doc.game).dest_lang;
-            xbolt_core::Document::open(path, doc.game, &lang)
-                .map(|t| dict::pair::pairs_by_id(doc, &t))
-                .map_err(|e| e.to_string())
-        } else {
-            dict::read_file(path).map(|(p, _)| p).map_err(|e| e.to_string())
-        };
-        let Some(doc) = self.docs.get_mut(i) else { return };
-        let pairs = match pairs {
-            Ok(p) => p,
-            Err(e) => {
-                self.notify(e);
-                return;
-            }
-        };
-        let r = dict::import::import(&mut doc.entries, &pairs, opts);
-        self.generation += 1;
-        self.notify(format!(
-            "{} — {}: {} {} ({} {})",
-            self.t(K::Import),
-            path.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            r.applied,
-            self.t(K::Applied),
-            r.unused,
-            self.t(K::Unused)
-        ));
-    }
-
     /// Closes document `i`.
     pub(crate) fn close_doc(&mut self, i: usize) {
         if self.job.as_ref().is_some_and(|j| j.doc == i)

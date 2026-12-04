@@ -228,10 +228,7 @@ impl App {
         }
         if add_files
             && let Some(f) = rfd::FileDialog::new()
-                .add_filter(
-                    "sst/xml/cache/eet/cel/top/mrk",
-                    &["sst", "xml", "cache", "eet", "cel", "top", "mrk"],
-                )
+                .add_filter(crate::app::DICT_FILTER.0, crate::app::DICT_FILTER.1)
                 .pick_files()
         {
             self.load_dictionary(game, crate::app::DictSource::Files(f), true);

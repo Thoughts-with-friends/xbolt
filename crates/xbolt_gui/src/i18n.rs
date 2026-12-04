@@ -226,8 +226,6 @@ keys! {
     ExportAllSst => "Export all as SST…",
     ExportAllXml => "Export all as XML…",
     Exported => "Exported",
-    ImportTranslation => "Import translation…",
-    ImportTranslationHover => "Applies to this file a dictionary file (the .sst of an earlier version of the mod, say) or a translated copy of the plugin, matched as chosen on the left. With Overwrite, translations already there are replaced too.",
     ImportMatchBy => "Match by",
     ImportFormIdRelaxed => "Form ID (relaxed) + source text",
     ImportFormIdStrict => "Form ID (strict) + source text",
@@ -235,11 +233,6 @@ keys! {
     ImportStringsOnly => "Source text only",
     ImportEdidStrings => "Editor ID + source text",
     ImportEdid => "Editor ID only",
-    ImportModeHover => "Relaxed ignores the master index of form IDs (it changes when masters are added). Without the source text check, translations of changed texts come too, marked \"To review\".",
-    ImportOverwrite => "Replace existing translations",
-    ImportReset => "Reset every string first",
-    Import => "Import",
-    Unused => "unused",
     Replacements => "Replacements in dictionary translations",
     ReplacementsHover => "Applied in order to every translation taken from a dictionary (apply, heuristic), outside tags.",
     AddReplacement => "+ Replacement",
@@ -261,7 +254,6 @@ keys! {
     PairDest => "Its translation",
     ShowInFolder => "Show in folder",
     OverwriteShort => "Overwrite",
-    ImportShort => "Import…",
     ApplyTools => "Apply",
     MatchFormIdRelaxed => "Form ID + text",
     MatchFormIdStrict => "Strict form ID + text",
@@ -269,6 +261,7 @@ keys! {
     MatchStringsOnly => "Text",
     MatchEdidStrings => "Editor ID + text",
     MatchEdid => "Editor ID",
+    ApplyMatchHover => "Text: the dictionary's own matching (also with other markup and case). The others take a translation by where the string is: form ID or editor ID, record, field and occurrence. Translated plugins in the list (a Japanese esp of this file, say) are applied by these only. Without the text check, translations of changed texts come too, marked \"To review\".",
 }
 
 /// The loaded GUI translation.

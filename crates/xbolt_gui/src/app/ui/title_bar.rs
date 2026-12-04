@@ -158,6 +158,36 @@ impl App {
         use xbolt_core::dict::import::ImportMode;
         let has_doc = !self.docs.is_empty();
         let idle = self.heuristic.is_none();
+        let label = |m: ImportMode| match m {
+            ImportMode::FormIdRelaxed => (K::MatchFormIdRelaxed, K::ImportFormIdRelaxed),
+            ImportMode::FormIdStrict => (K::MatchFormIdStrict, K::ImportFormIdStrict),
+            ImportMode::FormId => (K::MatchFormId, K::ImportFormId),
+            ImportMode::StringsOnly => (K::MatchStringsOnly, K::ImportStringsOnly),
+            ImportMode::EdidStrings => (K::MatchEdidStrings, K::ImportEdidStrings),
+            ImportMode::Edid => (K::MatchEdid, K::ImportEdid),
+        };
+        let i18n = &self.i18n;
+        let mode = &mut self.s.apply_match;
+        let hover = format!(
+            "{}: {}\n\n{}",
+            i18n.t(K::ImportMatchBy),
+            i18n.t(label(*mode).1),
+            i18n.t(K::ApplyMatchHover)
+        );
+        egui::ComboBox::from_id_salt("apply_match")
+            .selected_text(i18n.t(label(*mode).0))
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                ui.label(widgets::muted(ui, i18n.t(K::ImportMatchBy)));
+                // Text first: the dictionary's own matching.
+                ui.selectable_value(mode, ImportMode::StringsOnly, i18n.t(label(ImportMode::StringsOnly).1));
+                ui.separator();
+                for m in ImportMode::ALL.into_iter().filter(|m| *m != ImportMode::StringsOnly) {
+                    ui.selectable_value(mode, m, i18n.t(label(m).1));
+                }
+            })
+            .response
+            .on_hover_text(hover);
         if ui
             .add_enabled(has_doc, Button::new(self.i18n.t(K::ApplyDictionary)))
             .on_hover_text(self.i18n.t(K::ApplyDictionaryHover))
@@ -182,45 +212,6 @@ impl App {
             .clicked()
         {
             self.s.overwrite = !self.s.overwrite;
-        }
-        widgets::vsep(ui, 18.0);
-        let label = |m: ImportMode| match m {
-            ImportMode::FormIdRelaxed => (K::MatchFormIdRelaxed, K::ImportFormIdRelaxed),
-            ImportMode::FormIdStrict => (K::MatchFormIdStrict, K::ImportFormIdStrict),
-            ImportMode::FormId => (K::MatchFormId, K::ImportFormId),
-            ImportMode::StringsOnly => (K::MatchStringsOnly, K::ImportStringsOnly),
-            ImportMode::EdidStrings => (K::MatchEdidStrings, K::ImportEdidStrings),
-            ImportMode::Edid => (K::MatchEdid, K::ImportEdid),
-        };
-        let i18n = &self.i18n;
-        let (mode, reset) = (&mut self.s.import_mode, &mut self.s.import_reset);
-        let hover = format!(
-            "{}: {}
-
-{}",
-            i18n.t(K::ImportMatchBy),
-            i18n.t(label(*mode).1),
-            i18n.t(K::ImportModeHover)
-        );
-        egui::ComboBox::from_id_salt("import_mode")
-            .selected_text(i18n.t(label(*mode).0))
-            .width(110.0)
-            .show_ui(ui, |ui| {
-                ui.label(widgets::muted(ui, i18n.t(K::ImportMatchBy)));
-                for m in ImportMode::ALL {
-                    ui.selectable_value(mode, m, i18n.t(label(m).1));
-                }
-                ui.separator();
-                ui.checkbox(reset, i18n.t(K::ImportReset));
-            })
-            .response
-            .on_hover_text(hover);
-        if ui
-            .add_enabled(has_doc && idle, Button::new(self.i18n.t(K::ImportShort)))
-            .on_hover_text(self.i18n.t(K::ImportTranslationHover))
-            .clicked()
-        {
-            self.import_translation_dialog(self.cur);
         }
     }
 
@@ -346,7 +337,7 @@ impl App {
         }
         if ui.button(self.i18n.t(K::ImportDictFiles)).clicked()
             && let Some(f) = rfd::FileDialog::new()
-                .add_filter("sst/xml/cache/eet", &["sst", "xml", "cache", "eet"])
+                .add_filter(crate::app::DICT_FILTER.0, crate::app::DICT_FILTER.1)
                 .pick_files()
         {
             self.load_dictionary(game, DictSource::Files(f), true);

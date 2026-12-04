@@ -399,6 +399,13 @@ impl eframe::App for App {
     }
 }
 
+/// The dictionary files the file dialogs offer: xTranslator's, ESP-ESM
+/// Translator's, vocabulary caches, OpenMW's, and translated plugins.
+pub(crate) const DICT_FILTER: (&str, &[&str]) = (
+    "sst/xml/cache/eet/esp/esm",
+    &["sst", "xml", "cache", "eet", "esp", "esm", "esl", "cel", "top", "mrk"],
+);
+
 /// Where eframe stores the main window.
 const EFRAME_WINDOW_KEY: &str = "window";
 
