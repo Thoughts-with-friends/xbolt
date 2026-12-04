@@ -1,0 +1,473 @@
+//! Dictionaries: translations reused across mods, as xTranslator stores them.
+//!
+//! [`Dictionary::load_dir`] imports a whole directory (such as xTranslator's
+//! `UserDictionaries`) in parallel: `.sst` and `.xml` files, recursively,
+//! vocabulary caches (`.cache`, see [`vocabulary`]) and ESP-ESM Translator
+//! dictionaries (`.eet`, see [`eet`]).
+
+pub mod eet;
+pub mod heuristic;
+pub mod sst;
+pub mod vocabulary;
+pub mod xml;
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
+use rayon::prelude::*;
+use xbolt_esp::Sig;
+
+use crate::{Entry, Error, Game, Result, Status};
+
+/// xTranslator string flags (`sStrParams`), one bit each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Params(pub u8);
+
+impl Params {
+    pub const TRANSLATED: u8 = 1 << 0;
+    pub const LOCKED: u8 = 1 << 1;
+    pub const INCOMPLETE: u8 = 1 << 2;
+    pub const VALIDATED: u8 = 1 << 3;
+    pub const OLD_DATA: u8 = 1 << 6;
+    pub const PENDING: u8 = 1 << 7;
+
+    /// The params for an entry status.
+    pub const fn from_status(s: Status) -> Self {
+        Self(match s {
+            Status::Untranslated => 0,
+            Status::Translated => Self::TRANSLATED,
+            Status::Machine | Status::Partial => Self::INCOMPLETE,
+            Status::Validated => Self::TRANSLATED | Self::VALIDATED,
+            Status::Locked => Self::LOCKED,
+        })
+    }
+}
+
+/// One dictionary pair.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DictEntry {
+    /// String list index: 0 STRINGS, 1 DLSTRINGS, 2 ILSTRINGS.
+    pub list: u8,
+    pub form_id: u32,
+    pub record: Option<[u8; 4]>,
+    pub field: Option<[u8; 4]>,
+    pub params: Params,
+    pub source: String,
+    pub dest: String,
+}
+
+/// A dictionary file that was imported.
+#[derive(Clone, Debug)]
+pub struct DictFile {
+    pub path: PathBuf,
+    pub entries: usize,
+    /// `(source, dest)` languages, from the XML header or the
+    /// `<name>_<source>_<dest>.sst` file name.
+    pub languages: Option<(String, String)>,
+}
+
+/// A searchable set of dictionary pairs.
+#[derive(Clone, Default)]
+pub struct Dictionary {
+    entries: Vec<DictEntry>,
+    /// Source text → indices into `entries`.
+    exact: HashMap<String, Vec<u32>>,
+    /// Lowercased, trimmed source text → indices into `entries`.
+    loose: HashMap<String, Vec<u32>>,
+    /// Word → entries, built on first use by the heuristic search.
+    words: std::sync::OnceLock<heuristic::WordIndex>,
+    /// Source with numbers masked → entries with numbers, built on first use.
+    numbers: std::sync::OnceLock<heuristic::NumberIndex>,
+    pub files: Vec<DictFile>,
+}
+
+impl std::fmt::Debug for Dictionary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Dictionary")
+            .field("entries", &self.entries.len())
+            .field("files", &self.files.len())
+            .finish()
+    }
+}
+
+/// Splits `<name>_<source>_<dest>.<ext>` into its languages.
+pub fn languages_from_file_name(path: &Path) -> Option<(String, String)> {
+    let stem = path.file_stem()?.to_str()?;
+    let mut parts = stem.rsplitn(3, '_');
+    let dest = parts.next()?;
+    let source = parts.next()?;
+    parts.next()?;
+    // `english` (Skyrim) or `en` (the Fallouts, Starfield).
+    let (source, dest) = (crate::language_name(source), crate::language_name(dest));
+    let known = |l: &str| crate::LANGUAGES.contains(&l);
+    (known(&source) && known(&dest)).then_some((source, dest))
+}
+
+/// `(source, dest)` language names.
+pub type LanguagePair = (String, String);
+
+/// Reads one dictionary file (`.sst`, `.xml`, a vocabulary `.cache`, or an
+/// ESP-ESM Translator `.eet`).
+///
+/// # Errors
+/// On I/O failure or malformed data.
+pub fn read_file(path: &Path) -> Result<(Vec<DictEntry>, Option<LanguagePair>)> {
+    let bytes = std::fs::read(path).map_err(Error::io(path))?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "sst" => Ok((sst::parse(&bytes, path)?, languages_from_file_name(path))),
+        vocabulary::CACHE_EXTENSION => Ok((vocabulary::parse_cache(&bytes, path)?, languages_from_file_name(path))),
+        eet::EXTENSION => Ok((eet::parse(&bytes, path)?, eet::languages(path))),
+        "xml" => {
+            let text = crate::text::decode(&bytes).0;
+            let (params, entries) = xml::parse(&text, path)?;
+            let langs = (!params.source.is_empty() && !params.dest.is_empty())
+                .then(|| (params.source.to_ascii_lowercase(), params.dest.to_ascii_lowercase()))
+                .or_else(|| languages_from_file_name(path));
+            Ok((entries, langs))
+        }
+        _ => Err(Error::Unsupported { path: path.to_owned() }),
+    }
+}
+
+impl Dictionary {
+    /// An empty dictionary.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Number of pairs.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether there is no pair.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// All pairs.
+    pub fn entries(&self) -> &[DictEntry] {
+        &self.entries
+    }
+
+    /// Imports every `.sst`, `.xml` and `.cache` under `dir`, in parallel. When `languages`
+    /// is given, files whose languages are known and differ are skipped.
+    /// Returns the files that failed.
+    pub fn load_dir(&mut self, dir: &Path, languages: Option<(&str, &str)>, game: Option<Game>) -> Vec<Error> {
+        let files: Vec<PathBuf> = walkdir::WalkDir::new(dir)
+            .into_iter()
+            .filter_map(std::result::Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .map(walkdir::DirEntry::into_path)
+            .filter(|p| {
+                p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    ["sst", "xml", vocabulary::CACHE_EXTENSION, eet::EXTENSION]
+                        .iter()
+                        .any(|x| e.eq_ignore_ascii_case(x))
+                })
+            })
+            .collect();
+        self.load_files(&files, languages, game)
+    }
+
+    /// Imports the given dictionary files, in parallel. See [`Self::load_dir`].
+    /// With `game`, ESP-ESM Translator dictionaries named for another game are skipped.
+    pub fn load_files(&mut self, files: &[PathBuf], languages: Option<(&str, &str)>, game: Option<Game>) -> Vec<Error> {
+        // ESP-ESM Translator keeps the dictionaries of all games in one folder.
+        let other_game = |p: &Path| {
+            game.is_some_and(|g| {
+                p.extension().is_some_and(|e| e.eq_ignore_ascii_case(eet::EXTENSION))
+                    && (eet::game(p).is_some_and(|x| x != g) || eet::names_unsupported_game(p))
+            })
+        };
+        let results: Vec<_> = files
+            .par_iter()
+            .filter(|p| !other_game(p))
+            .map(|p| (p, read_file(p)))
+            .collect();
+        let mut errors = Vec::new();
+        for (path, r) in results {
+            match r {
+                Ok((entries, langs)) => {
+                    if let (Some((fs, fd)), Some((s, d))) = (&langs, languages)
+                        && (!fs.eq_ignore_ascii_case(s) || !fd.eq_ignore_ascii_case(d))
+                    {
+                        continue;
+                    }
+                    self.files.push(DictFile {
+                        path: path.clone(),
+                        entries: entries.len(),
+                        languages: langs,
+                    });
+                    self.extend(entries);
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        errors
+    }
+
+    /// Adds pairs.
+    pub fn extend(&mut self, entries: impl IntoIterator<Item = DictEntry>) {
+        self.words = std::sync::OnceLock::new();
+        self.numbers = std::sync::OnceLock::new();
+        for e in entries {
+            #[expect(clippy::cast_possible_truncation, reason = "fewer than 4G entries")]
+            let i = self.entries.len() as u32;
+            self.exact.entry(e.source.clone()).or_default().push(i);
+            self.loose.entry(normalize(&e.source)).or_default().push(i);
+            self.entries.push(e);
+        }
+    }
+
+    /// Moves all pairs and files of `other` into this dictionary.
+    pub fn merge(&mut self, other: Self) {
+        self.files.extend(other.files);
+        self.extend(other.entries);
+    }
+
+    /// Removes everything.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The distinct translations of `source`, most frequent first. Entries
+    /// with the same record and field as `record` rank first.
+    pub fn candidates(&self, source: &str, record: Option<(Sig, Sig)>) -> Vec<&DictEntry> {
+        let ids = self.exact.get(source).or_else(|| self.loose.get(&normalize(source)));
+        let Some(ids) = ids else { return Vec::new() };
+        let mut counts: HashMap<&str, (usize, bool, u32)> = HashMap::new();
+        for &i in ids {
+            let e = &self.entries[i as usize];
+            if e.params.0 & Params::INCOMPLETE != 0 && ids.len() > 1 {
+                continue;
+            }
+            let same = record.is_some_and(|(r, f)| e.record == Some(r.0) && e.field == Some(f.0));
+            let c = counts.entry(&e.dest).or_insert((0, false, i));
+            c.0 += 1;
+            c.1 |= same;
+        }
+        let mut v: Vec<_> = counts.into_values().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(b.0.cmp(&a.0)).then(a.2.cmp(&b.2)));
+        v.into_iter().map(|(_, _, i)| &self.entries[i as usize]).collect()
+    }
+
+    /// The best translation of `source`, if any.
+    pub fn lookup(&self, source: &str, record: Option<(Sig, Sig)>) -> Option<&DictEntry> {
+        self.candidates(source, record).into_iter().next()
+    }
+
+    /// Translates open, untranslated entries (all open entries when `overwrite`)
+    /// that have an exact match. Returns the number of entries changed.
+    pub fn apply(&self, entries: &mut [Entry], overwrite: bool) -> usize {
+        entries
+            .par_iter_mut()
+            .filter(|e| e.is_open() && (overwrite || e.status == Status::Untranslated))
+            .map(|e| {
+                let Some(d) = self.lookup(&e.source, e.record) else {
+                    return 0;
+                };
+                let status = if d.params.0 & Params::INCOMPLETE != 0 {
+                    Status::Partial
+                } else {
+                    Status::Translated
+                };
+                e.set_translation(adapt_case(&e.source, &d.source, &d.dest), status);
+                1
+            })
+            .sum()
+    }
+
+    /// Builds a glossary of short pairs (terms of up to `max_words` words) for
+    /// prompting LLMs with consistent terminology.
+    pub fn glossary(&self, max_words: usize) -> Glossary {
+        let mut seen = HashMap::new();
+        for (i, e) in self.entries.iter().enumerate() {
+            let s = e.source.trim();
+            if s.len() < 3 || s.split_whitespace().count() > max_words || s == e.dest.trim() {
+                continue;
+            }
+            if s.contains(['<', '%', '\n']) {
+                continue;
+            }
+            seen.entry(s.to_lowercase()).or_insert(i);
+        }
+        let mut terms: Vec<(String, String)> = seen
+            .into_values()
+            .map(|i| {
+                (
+                    self.entries[i].source.trim().to_owned(),
+                    self.entries[i].dest.trim().to_owned(),
+                )
+            })
+            .collect();
+        terms.sort();
+        Glossary::new(terms)
+    }
+
+    /// Dictionary pairs made from translated entries (for SST/XML export).
+    pub fn entries_from(entries: &[Entry]) -> Vec<DictEntry> {
+        entries
+            .iter()
+            .filter(|e| e.status.is_done() && !e.dest.is_empty())
+            .map(|e| DictEntry {
+                list: e.list as u8,
+                form_id: 0,
+                record: e.record.map(|(r, _)| r.0),
+                field: e.record.map(|(_, f)| f.0),
+                params: Params::from_status(e.status),
+                source: e.source.clone(),
+                dest: e.dest.clone(),
+            })
+            .collect()
+    }
+}
+
+fn normalize(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+/// When a loose match differs in case only by the first letter, keep the
+/// case of the entry (`iron sword` vs `Iron Sword`) for caseful scripts.
+fn adapt_case(src: &str, dict_src: &str, dest: &str) -> String {
+    if src == dict_src || src.trim() == dict_src.trim() {
+        return dest.to_owned();
+    }
+    let lower = src.chars().next().is_some_and(char::is_lowercase);
+    let dict_upper = dict_src.chars().next().is_some_and(char::is_uppercase);
+    if lower && dict_upper {
+        let mut c = dest.chars();
+        if let Some(f) = c.next() {
+            return f.to_lowercase().chain(c).collect();
+        }
+    }
+    dest.to_owned()
+}
+
+/// Terms found in texts by an Aho-Corasick automaton (case-insensitive, whole words).
+pub struct Glossary {
+    terms: Vec<(String, String)>,
+    automaton: Option<AhoCorasick>,
+}
+
+impl std::fmt::Debug for Glossary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Glossary").field("terms", &self.terms.len()).finish()
+    }
+}
+
+impl Glossary {
+    /// Builds a glossary from `(source, dest)` terms.
+    pub fn new(terms: Vec<(String, String)>) -> Self {
+        let automaton = AhoCorasickBuilder::new()
+            .ascii_case_insensitive(true)
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(terms.iter().map(|(s, _)| s.as_str()))
+            .ok();
+        Self { terms, automaton }
+    }
+
+    /// Number of terms.
+    pub fn len(&self) -> usize {
+        self.terms.len()
+    }
+
+    /// Whether there is no term.
+    pub fn is_empty(&self) -> bool {
+        self.terms.is_empty()
+    }
+
+    /// The terms occurring in `text` as whole words, at most `limit`.
+    pub fn find(&self, text: &str, limit: usize) -> Vec<(&str, &str)> {
+        let Some(ac) = &self.automaton else { return Vec::new() };
+        let b = text.as_bytes();
+        let is_word = |i: usize| b.get(i).is_some_and(|c| c.is_ascii_alphanumeric());
+        let mut out: Vec<(&str, &str)> = Vec::new();
+        for m in ac.find_iter(text) {
+            if (m.start() > 0 && is_word(m.start() - 1)) || is_word(m.end()) {
+                continue;
+            }
+            let (s, d) = &self.terms[m.pattern().as_usize()];
+            if !out.iter().any(|(x, _)| *x == s) {
+                out.push((s, d));
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dict() -> Dictionary {
+        let mut d = Dictionary::new();
+        let e = |s: &str, t: &str, rec: Option<&[u8; 4]>| DictEntry {
+            source: s.into(),
+            dest: t.into(),
+            record: rec.copied(),
+            field: rec.map(|_| *b"FULL"),
+            params: Params(Params::TRANSLATED),
+            ..DictEntry::default()
+        };
+        d.extend([
+            e("Iron Sword", "鉄の剣", Some(b"WEAP")),
+            e("Iron Sword", "アイアンソード", None),
+            e("Iron Sword", "アイアンソード", None),
+            e("Whiterun", "ホワイトラン", None),
+            e("Dragonborn", "ドラゴンボーン", None),
+        ]);
+        d
+    }
+
+    #[test]
+    fn lookup_prefers_same_field_then_frequency() {
+        let d = dict();
+        assert_eq!(d.lookup("Iron Sword", None).unwrap().dest, "アイアンソード");
+        let weap = Some((Sig::new("WEAP"), Sig::new("FULL")));
+        assert_eq!(d.lookup("Iron Sword", weap).unwrap().dest, "鉄の剣");
+        assert_eq!(d.lookup("  iron sword ", None).unwrap().dest, "アイアンソード");
+    }
+
+    #[test]
+    fn apply_respects_status() {
+        let d = dict();
+        let mut entries = vec![
+            Entry::new("Whiterun", "a"),
+            Entry::new("Unknown", "b"),
+            Entry::new("Dragonborn", "c"),
+        ];
+        entries[2].status = Status::Locked;
+        assert_eq!(d.apply(&mut entries, false), 1);
+        assert_eq!(entries[0].dest, "ホワイトラン");
+        assert_eq!(entries[0].status, Status::Translated);
+        assert_eq!(entries[2].dest, "Dragonborn");
+    }
+
+    #[test]
+    fn glossary_whole_words() {
+        let g = dict().glossary(3);
+        let found = g.find("Travel to whiterun, Dragonborn. Whiterunner", 10);
+        assert_eq!(found, [("Whiterun", "ホワイトラン"), ("Dragonborn", "ドラゴンボーン")]);
+    }
+
+    #[test]
+    fn languages_from_names() {
+        assert_eq!(
+            languages_from_file_name(Path::new("Skyrim_english_japanese.sst")),
+            Some(("english".into(), "japanese".into()))
+        );
+        assert_eq!(languages_from_file_name(Path::new("My_Mod.sst")), None);
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name                   = "xbolt_core"
+description            = "Translation model for xbolt: dictionaries (SST/XML), text, MCM, Papyrus and plugin sources."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+aho-corasick.workspace  = true
+encoding_rs.workspace   = true
+papyrus_lexer.workspace = true
+papyrus_pex.workspace   = true
+quick-xml.workspace     = true
+rayon.workspace         = true
+serde.workspace         = true
+thiserror.workspace     = true
+walkdir.workspace       = true
+xbolt_bsa.workspace     = true
+winnow.workspace        = true
+xbolt_esp.workspace     = true
+
+[lints]
+workspace = true

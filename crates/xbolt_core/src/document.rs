@@ -1,0 +1,492 @@
+use std::{
+    collections::HashMap,
+    ops::Range,
+    path::{Path, PathBuf},
+};
+
+use xbolt_esp::{Encoding, FieldDefs, Plugin, PluginString, StringList, StringLocation, StringsFile};
+
+use crate::{
+    Entry, Error, Game, Result, papyrus,
+    text::{self, Line, TextEncoding, TextKind},
+};
+
+/// The kind of file a [`Document`] was read from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocKind {
+    /// `.esp`, `.esm`, `.esl`.
+    Plugin { localized: bool },
+    /// `.strings`, `.dlstrings`, `.ilstrings`.
+    Strings,
+    /// `.txt` and other text files.
+    Text(TextKind),
+    /// Papyrus source.
+    Psc,
+    /// Compiled Papyrus script.
+    Pex,
+}
+
+impl DocKind {
+    /// A short label.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Plugin { localized: true } => "Plugin (localized)",
+            Self::Plugin { localized: false } => "Plugin",
+            Self::Strings => "Strings",
+            Self::Text(TextKind::Mcm) => "MCM",
+            Self::Text(TextKind::Lines) => "Text",
+            Self::Psc => "Papyrus (psc)",
+            Self::Pex => "Papyrus (pex)",
+        }
+    }
+}
+
+enum Backend {
+    Plugin {
+        plugin: Box<Plugin>,
+        strings: Vec<PluginString>,
+        tables: Option<Box<[Option<StringsFile>; 3]>>,
+    },
+    Strings {
+        file: StringsFile,
+    },
+    Text {
+        lines: Vec<Line>,
+        encoding: TextEncoding,
+    },
+    Psc {
+        src: String,
+        spans: Vec<Range<usize>>,
+    },
+    Pex {
+        bytes: Vec<u8>,
+        ids: Vec<u16>,
+    },
+}
+
+/// What opening a file gives: its kind, strings and backend.
+type Opened = (DocKind, Vec<Entry>, Backend);
+
+/// A file being translated.
+pub struct Document {
+    pub path: PathBuf,
+    pub kind: DocKind,
+    pub entries: Vec<Entry>,
+    pub source_lang: String,
+    /// The game (mode): its encodings, string table names and dictionaries.
+    pub game: Game,
+    /// The encoding the texts were read in (`UTF-8`, `windows-1252`, `ASCII`…).
+    pub encoding: String,
+    /// The encoding chosen by the user, used for reading and writing instead
+    /// of the game's.
+    pub forced_encoding: Option<&'static encoding_rs::Encoding>,
+    /// The line endings of the texts.
+    pub newlines: text::Newlines,
+    backend: Backend,
+}
+
+impl std::fmt::Debug for Document {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Document")
+            .field("path", &self.path)
+            .field("kind", &self.kind)
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// The files a save wrote.
+#[derive(Clone, Debug, Default)]
+pub struct SaveReport {
+    pub written: Vec<PathBuf>,
+    /// Entries whose translation was written.
+    pub translated: usize,
+}
+
+/// File extensions [`Document::open`] accepts.
+pub const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "esp",
+    "esm",
+    "esl",
+    "strings",
+    "dlstrings",
+    "ilstrings",
+    "txt",
+    "ini",
+    "csv",
+    "json",
+    "psc",
+    "pex",
+];
+
+fn ext_of(path: &Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
+    }
+    std::fs::write(path, bytes).map_err(Error::io(path))
+}
+
+impl Document {
+    /// Opens a file of `game`. `source_lang` is the language of its texts (used
+    /// to find string tables and decode legacy code pages).
+    ///
+    /// # Errors
+    /// When the file cannot be read or parsed.
+    pub fn open(path: &Path, game: Game, source_lang: &str) -> Result<Self> {
+        Self::open_with(path, game, source_lang, None)
+    }
+
+    /// [`Self::open`], reading (and later writing) the texts in `forced`
+    /// instead of the game's encoding.
+    ///
+    /// # Errors
+    /// When the file cannot be read or parsed.
+    pub fn open_with(
+        path: &Path,
+        game: Game,
+        source_lang: &str,
+        forced: Option<&'static encoding_rs::Encoding>,
+    ) -> Result<Self> {
+        let ext = ext_of(path);
+        let bytes = std::fs::read(path).map_err(Error::io(path))?;
+        let enc = forced.map_or_else(
+            || game.encoding(source_lang),
+            |e| Encoding {
+                primary: e,
+                fallback: e,
+            },
+        );
+        let decode_text = |b: &[u8]| forced.map_or_else(|| text::decode(b), |e| text::decode_as(b, e));
+        let mut label = String::new();
+        let mut newlines = None;
+        let (kind, entries, backend) = match ext.as_str() {
+            "esp" | "esm" | "esl" => {
+                let (r, l) = Self::open_plugin(path, &bytes, &game.file_lang(source_lang), enc)?;
+                label = l;
+                r
+            }
+            "strings" | "dlstrings" | "ilstrings" => {
+                let list = StringList::from_extension(&ext).unwrap_or_default();
+                let file = StringsFile::parse(&bytes, list, enc).map_err(|source| Error::Plugin {
+                    path: path.to_owned(),
+                    source,
+                })?;
+                // The text data follows the directory of (id, offset) pairs.
+                let count = bytes
+                    .get(..4)
+                    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+                label = enc
+                    .name_of(enc.detect(bytes.get(8 + count * 8..).unwrap_or_default()))
+                    .to_owned();
+                let entries = file
+                    .entries
+                    .iter()
+                    .map(|(id, s)| {
+                        let mut e = Entry::new(s.clone(), format!("{} {id:08X}", list.extension()));
+                        e.list = list;
+                        e
+                    })
+                    .collect();
+                (DocKind::Strings, entries, Backend::Strings { file })
+            }
+            "psc" => {
+                let (src, e) = decode_text(&bytes);
+                label = e.label().to_owned();
+                newlines = Some(text::Newlines::of([src.as_str()]));
+                let found = papyrus::psc_strings(&src);
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let entries = found
+                    .iter()
+                    .map(|s| {
+                        let mut e = Entry::new(s.value.clone(), format!("{name}:{}", s.line));
+                        if let Some(c) = &s.call {
+                            e.context.push_str(&format!(" {c}()"));
+                        }
+                        e.translatable = !(s.call.as_deref().is_some_and(papyrus::is_no_translation_function)
+                            || papyrus::looks_like_identifier(&s.value));
+                        e
+                    })
+                    .collect();
+                let spans = found.into_iter().map(|s| s.span).collect();
+                (DocKind::Psc, entries, Backend::Psc { src, spans })
+            }
+            "pex" => {
+                let pex = papyrus_pex::PexFile::from_bytes(&bytes).map_err(|e| Error::Pex {
+                    path: path.to_owned(),
+                    message: e.to_string(),
+                })?;
+                let found = papyrus::pex_strings(&pex);
+                let entries = found
+                    .iter()
+                    .map(|s| {
+                        let mut e = Entry::new(s.value.clone(), format!("#{}", s.id));
+                        if s.shared_with_identifier {
+                            e.context.push_str(" (also identifier)");
+                        }
+                        e.translatable = !(s.identifier_use || papyrus::looks_like_identifier(&s.value));
+                        e
+                    })
+                    .collect();
+                let ids = found.into_iter().map(|s| s.id).collect();
+                drop(pex);
+                "UTF-8".clone_into(&mut label);
+                (DocKind::Pex, entries, Backend::Pex { bytes, ids })
+            }
+            _ => {
+                let (content, encoding) = decode_text(&bytes);
+                label = encoding.label().to_owned();
+                newlines = Some(text::Newlines::of([content.as_str()]));
+                let kind = text::detect_kind(&content);
+                let lines = text::parse(&content, kind);
+                let entries = lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| l.is_entry)
+                    .map(|(i, l)| Entry::new(l.value.clone(), l.key.clone().unwrap_or_else(|| format!("L{}", i + 1))))
+                    .collect();
+                (DocKind::Text(kind), entries, Backend::Text { lines, encoding })
+            }
+        };
+        let newlines =
+            newlines.unwrap_or_else(|| text::Newlines::of(entries.iter().map(|e: &Entry| e.source.as_str())));
+        Ok(Self {
+            path: path.to_owned(),
+            kind,
+            entries,
+            source_lang: source_lang.to_owned(),
+            game,
+            encoding: label,
+            forced_encoding: forced,
+            newlines,
+            backend,
+        })
+    }
+
+    fn open_plugin(path: &Path, bytes: &[u8], source_lang: &str, enc: Encoding) -> Result<(Opened, String)> {
+        let plugin = Plugin::parse(bytes).map_err(|source| Error::Plugin {
+            path: path.to_owned(),
+            source,
+        })?;
+        let mut strings = plugin.extract_strings(&FieldDefs::skyrim(), enc);
+        let localized = plugin.is_localized();
+        let decoded = strings.iter().map(|s| s.decoded).max().unwrap_or_default();
+        let label = if localized && decoded == xbolt_esp::Decoded::Ascii {
+            // The texts are in the string tables, read in the primary encoding.
+            enc.primary.name().to_owned()
+        } else {
+            enc.name_of(decoded).to_owned()
+        };
+        let tables = if localized {
+            let t = crate::plugin::load_tables(path, source_lang, enc)?;
+            Plugin::resolve_localized(&mut strings, &t);
+            Some(Box::new(t))
+        } else {
+            None
+        };
+        let entries = strings
+            .iter()
+            .map(|s| {
+                let mut e = Entry::new(s.text.clone(), format!("{}:{} [{:08X}]", s.record, s.field, s.form_id));
+                e.edid.clone_from(&s.edid);
+                e.record = Some((s.record, s.field));
+                e.list = s.list;
+                e
+            })
+            .collect();
+        Ok((
+            (
+                DocKind::Plugin { localized },
+                entries,
+                Backend::Plugin {
+                    plugin: Box::new(plugin),
+                    strings,
+                    tables,
+                },
+            ),
+            label,
+        ))
+    }
+
+    /// The file name.
+    pub fn name(&self) -> String {
+        self.path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Number of entries with a translation.
+    pub fn translated_count(&self) -> usize {
+        self.entries.iter().filter(|e| e.status.is_done()).count()
+    }
+
+    /// Where [`Self::save`] writes by default.
+    ///
+    /// - localized plugin: the plugin itself (string tables go to `Strings/`)
+    /// - plugin, script: `translated/<name>` next to the file, so the original stays
+    /// - text, string table: the name with the language suffix replaced
+    pub fn default_output(&self, dest_lang: &str) -> PathBuf {
+        let dir = self.path.parent().unwrap_or(Path::new(""));
+        match self.kind {
+            DocKind::Plugin { localized: true } => self.path.clone(),
+            DocKind::Plugin { localized: false } | DocKind::Psc | DocKind::Pex => {
+                dir.join("translated").join(self.path.file_name().unwrap_or_default())
+            }
+            DocKind::Strings => text::translated_path(
+                &self.path,
+                &self.game.file_lang(&self.source_lang),
+                &self.game.file_lang(dest_lang),
+            ),
+            DocKind::Text(_) => text::translated_path(&self.path, &self.source_lang, dest_lang),
+        }
+    }
+
+    fn changed(&self) -> impl Iterator<Item = (usize, &Entry)> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.status.is_done() || e.dest != e.source)
+    }
+
+    /// Writes the translation to `out` (see [`Self::default_output`]).
+    ///
+    /// # Errors
+    /// When writing fails.
+    pub fn save(&self, out: &Path, dest_lang: &str) -> Result<SaveReport> {
+        let enc = self.forced_encoding.map_or_else(
+            || self.game.encoding(dest_lang),
+            |e| Encoding {
+                primary: e,
+                fallback: e,
+            },
+        );
+        let mut report = SaveReport {
+            translated: self.changed().count(),
+            ..SaveReport::default()
+        };
+        match &self.backend {
+            Backend::Plugin {
+                plugin,
+                strings,
+                tables,
+            } => {
+                if let Some(tables) = tables {
+                    let mut by_id: HashMap<(StringList, u32), &str> = HashMap::new();
+                    for (i, e) in self.changed() {
+                        if let StringLocation::Localized(id) = strings[i].location {
+                            by_id.insert((strings[i].list, id), &e.dest);
+                        }
+                    }
+                    for (list, table) in StringList::ALL.into_iter().zip(tables.iter()) {
+                        let Some(table) = table else { continue };
+                        let mut t = table.clone();
+                        for (id, text) in &mut t.entries {
+                            if let Some(d) = by_id.get(&(list, *id)) {
+                                (*d).clone_into(text);
+                            }
+                        }
+                        let path = list.path_for(out, &self.game.file_lang(dest_lang));
+                        let bytes = t.to_bytes(enc).map_err(|source| Error::Plugin {
+                            path: path.clone(),
+                            source,
+                        })?;
+                        write(&path, &bytes)?;
+                        report.written.push(path);
+                    }
+                } else {
+                    let edits: HashMap<_, _> = self
+                        .changed()
+                        .map(|(i, e)| (strings[i].key(), e.dest.clone()))
+                        .collect();
+                    let mut p = (**plugin).clone();
+                    let wrap = |source| Error::Plugin {
+                        path: out.to_owned(),
+                        source,
+                    };
+                    p.apply_strings(&FieldDefs::skyrim(), enc, &edits).map_err(wrap)?;
+                    write(out, &p.to_bytes().map_err(wrap)?)?;
+                    report.written.push(out.to_owned());
+                }
+            }
+            Backend::Strings { file } => {
+                let mut t = file.clone();
+                for ((_, text), e) in t.entries.iter_mut().zip(&self.entries) {
+                    e.dest.clone_into(text);
+                }
+                write(
+                    out,
+                    &t.to_bytes(enc).map_err(|source| Error::Plugin {
+                        path: out.to_owned(),
+                        source,
+                    })?,
+                )?;
+                report.written.push(out.to_owned());
+            }
+            Backend::Text { lines, encoding } => {
+                let content = text::render(lines, self.entries.iter().map(|e| e.dest.as_str()));
+                let encoding = match self.kind {
+                    // The game reads MCM translations as UTF-16 only.
+                    DocKind::Text(TextKind::Mcm) => TextEncoding::Utf16Le,
+                    _ if *encoding == TextEncoding::Ansi => TextEncoding::Utf8,
+                    _ => *encoding,
+                };
+                write(out, &text::encode(&content, encoding))?;
+                report.written.push(out.to_owned());
+            }
+            Backend::Psc { src, spans } => {
+                let reps: Vec<_> = self
+                    .changed()
+                    .map(|(i, e)| (spans[i].clone(), e.dest.as_str()))
+                    .collect();
+                write(out, papyrus::psc_render(src, &reps).as_bytes())?;
+                report.written.push(out.to_owned());
+            }
+            Backend::Pex { bytes, ids } => {
+                let tr: Vec<_> = self.changed().map(|(i, e)| (ids[i], e.dest.as_str())).collect();
+                let b = papyrus::pex_apply(bytes, &tr).map_err(|message| Error::Pex {
+                    path: out.to_owned(),
+                    message,
+                })?;
+                write(out, &b)?;
+                report.written.push(out.to_owned());
+            }
+        }
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Status;
+
+    #[test]
+    fn mcm_document_round_trip() {
+        let dir = std::env::temp_dir().join(format!("xbolt_doc_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("MyMod_english.txt");
+        std::fs::write(&path, text::encode("$A\tHello\r\n$B\tWorld\r\n", TextEncoding::Utf16Le)).unwrap();
+
+        let mut doc = Document::open(&path, crate::Game::SkyrimSE, "english").unwrap();
+        assert_eq!(doc.kind, DocKind::Text(TextKind::Mcm));
+        assert_eq!(doc.entries.len(), 2);
+        doc.entries[0].set_translation("こんにちは", Status::Translated);
+        let out = doc.default_output("japanese");
+        assert_eq!(out, dir.join("MyMod_japanese.txt"));
+        doc.save(&out, "japanese").unwrap();
+        let (text, enc) = text::decode(&std::fs::read(&out).unwrap());
+        assert_eq!(enc, TextEncoding::Utf16Le);
+        assert_eq!(text, "$A\tこんにちは\r\n$B\tWorld\r\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
