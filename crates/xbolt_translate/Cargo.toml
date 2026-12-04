@@ -1,0 +1,25 @@
+[package]
+name                   = "xbolt_translate"
+description            = "Asynchronous batch translation through LLMs (OpenAI-compatible, Anthropic, local servers) and machine translation APIs."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[features]
+default = []
+# PLaMo 3 Translate in this process (llama.cpp).
+plamo = ["xbolt_plamo/llama"]
+
+[dependencies]
+xbolt_plamo.workspace = true
+reqwest.workspace    = true
+serde.workspace      = true
+serde_json.workspace = true
+thiserror.workspace  = true
+tokio.workspace      = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true
