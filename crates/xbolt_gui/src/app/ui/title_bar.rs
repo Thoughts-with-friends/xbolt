@@ -202,17 +202,8 @@ impl App {
         {
             self.apply_heuristic(false);
         }
-        if ui
-            .add(
-                Button::new(self.i18n.t(K::OverwriteShort))
-                    .ghost()
-                    .selected(self.s.overwrite),
-            )
-            .on_hover_text(self.i18n.t(K::Overwrite))
-            .clicked()
-        {
-            self.s.overwrite = !self.s.overwrite;
-        }
+        ui.checkbox(&mut self.s.overwrite, self.i18n.t(K::OverwriteShort))
+            .on_hover_text(self.i18n.t(K::Overwrite));
     }
 
     fn file_menu(&mut self, ui: &mut egui::Ui) {
