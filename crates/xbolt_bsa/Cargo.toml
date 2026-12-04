@@ -1,0 +1,16 @@
+[package]
+name                   = "xbolt_bsa"
+description            = "Read Bethesda archives (Skyrim LE/SE .bsa, Fallout 4/76 and Starfield .ba2) without C/C++ libraries."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+flate2.workspace    = true # zlib: BSA v104, BA2
+lz4_flex.workspace  = true # LZ4 frame: BSA v105; LZ4 block: BA2 v3
+thiserror.workspace = true
+
+[lints]
+workspace = true
