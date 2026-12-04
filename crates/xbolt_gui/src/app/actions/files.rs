@@ -14,13 +14,6 @@ use crate::{
     i18n::K,
 };
 
-/// An import of a translation being set up: the document, the dictionary file, how.
-pub(crate) struct ImportDialog {
-    pub doc: usize,
-    pub path: PathBuf,
-    pub opts: dict::import::ImportOptions,
-}
-
 impl App {
     /// Opens documents; directories and dictionary files go to the dictionary.
     /// Documents open in the mode of files opened next ([`Settings::game`](crate::settings::Settings)).
@@ -273,12 +266,14 @@ impl App {
         ));
     }
 
-    /// Asks for a dictionary file to import into document `i` (see [`ImportDialog`]).
+    /// Asks for a dictionary file or a translated copy of the plugin, and
+    /// imports it into document `i` as the toolbar says (match, overwrite, reset).
     pub(crate) fn import_translation_dialog(&mut self, i: usize) {
         if i >= self.docs.len() || self.heuristic.is_some() {
             return;
         }
         let Some(path) = rfd::FileDialog::new()
+            .set_title(self.t(K::ImportTranslation))
             .add_filter(
                 "xTranslator / ESP-ESM Translator / esp",
                 &["sst", "xml", "eet", "esp", "esm", "esl", "cel", "top", "mrk"],
@@ -287,35 +282,31 @@ impl App {
         else {
             return;
         };
-        self.import = Some(ImportDialog {
-            doc: i,
-            path,
-            opts: dict::import::ImportOptions {
-                mode: self.s.import_mode,
-                ..Default::default()
-            },
-        });
+        let opts = dict::import::ImportOptions {
+            mode: self.s.import_mode,
+            overwrite: self.s.overwrite,
+            reset: self.s.import_reset,
+        };
+        self.import_translation(i, &path, opts);
     }
 
-    /// Runs the import the dialog set up.
-    pub(crate) fn import_translation(&mut self, d: ImportDialog) {
-        self.s.import_mode = d.opts.mode;
-        let Some(doc) = self.docs.get(d.doc) else { return };
-        let is_plugin = d
-            .path
+    /// Imports `path` into document `i`.
+    fn import_translation(&mut self, i: usize, path: &std::path::Path, opts: dict::import::ImportOptions) {
+        let Some(doc) = self.docs.get(i) else { return };
+        let is_plugin = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| ["esp", "esm", "esl"].iter().any(|x| e.eq_ignore_ascii_case(x)));
         // A translated copy of the plugin: its texts where the plugin has them.
         let pairs = if is_plugin {
             let lang = self.s.game(doc.game).dest_lang;
-            xbolt_core::Document::open(&d.path, doc.game, &lang)
+            xbolt_core::Document::open(path, doc.game, &lang)
                 .map(|t| dict::pair::pairs_by_id(doc, &t))
                 .map_err(|e| e.to_string())
         } else {
-            dict::read_file(&d.path).map(|(p, _)| p).map_err(|e| e.to_string())
+            dict::read_file(path).map(|(p, _)| p).map_err(|e| e.to_string())
         };
-        let Some(doc) = self.docs.get_mut(d.doc) else { return };
+        let Some(doc) = self.docs.get_mut(i) else { return };
         let pairs = match pairs {
             Ok(p) => p,
             Err(e) => {
@@ -323,13 +314,12 @@ impl App {
                 return;
             }
         };
-        let r = dict::import::import(&mut doc.entries, &pairs, d.opts);
+        let r = dict::import::import(&mut doc.entries, &pairs, opts);
         self.generation += 1;
         self.notify(format!(
             "{} — {}: {} {} ({} {})",
             self.t(K::Import),
-            d.path
-                .file_name()
+            path.file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             r.applied,

@@ -13,6 +13,5 @@ mod translate;
 pub(crate) use self::local_model::{LocalModel, human_size, is_downloaded, local_models};
 pub(crate) use self::{
     dictionary::{HeuristicJob, Suggestion},
-    files::ImportDialog,
     games::Imported,
 };

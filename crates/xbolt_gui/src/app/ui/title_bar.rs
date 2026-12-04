@@ -78,6 +78,8 @@ impl App {
         egui::Popup::menu(&dict).gap(4.0).show(|ui| self.dictionary_menu(ui));
         widgets::vsep(ui, 18.0);
         self.mode_combo(ui);
+        widgets::vsep(ui, 18.0);
+        self.apply_tools(ui);
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Right to left: the last added is leftmost.
@@ -132,6 +134,94 @@ impl App {
                 });
             self.s.active_provider = active;
         });
+    }
+
+    /// What fills the current file's translations: the dictionary, the
+    /// heuristic, an import; and how (the files' all at once are in the
+    /// Dictionary menu). In a narrow window, in a menu.
+    fn apply_tools(&mut self, ui: &mut egui::Ui) {
+        /// About the width of the tools, and of the right side of the toolbar.
+        const TOOLS: f32 = 560.0;
+        const RIGHT: f32 = 420.0;
+        if ui.available_width() >= TOOLS + RIGHT {
+            self.apply_tools_ui(ui);
+        } else {
+            let b = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::ApplyTools))).ghost());
+            egui::Popup::menu(&b)
+                .gap(4.0)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| ui.vertical(|ui| self.apply_tools_ui(ui)));
+        }
+    }
+
+    fn apply_tools_ui(&mut self, ui: &mut egui::Ui) {
+        use xbolt_core::dict::import::ImportMode;
+        let has_doc = !self.docs.is_empty();
+        let idle = self.heuristic.is_none();
+        if ui
+            .add_enabled(has_doc, Button::new(self.i18n.t(K::ApplyDictionary)))
+            .on_hover_text(self.i18n.t(K::ApplyDictionaryHover))
+            .clicked()
+        {
+            self.apply_dictionary(false);
+        }
+        if ui
+            .add_enabled(has_doc && idle, Button::new(self.i18n.t(K::ApplyHeuristic)))
+            .on_hover_text(self.i18n.t(K::ApplyHeuristicHover))
+            .clicked()
+        {
+            self.apply_heuristic(false);
+        }
+        if ui
+            .add(
+                Button::new(self.i18n.t(K::OverwriteShort))
+                    .ghost()
+                    .selected(self.s.overwrite),
+            )
+            .on_hover_text(self.i18n.t(K::Overwrite))
+            .clicked()
+        {
+            self.s.overwrite = !self.s.overwrite;
+        }
+        widgets::vsep(ui, 18.0);
+        let label = |m: ImportMode| match m {
+            ImportMode::FormIdRelaxed => (K::MatchFormIdRelaxed, K::ImportFormIdRelaxed),
+            ImportMode::FormIdStrict => (K::MatchFormIdStrict, K::ImportFormIdStrict),
+            ImportMode::FormId => (K::MatchFormId, K::ImportFormId),
+            ImportMode::StringsOnly => (K::MatchStringsOnly, K::ImportStringsOnly),
+            ImportMode::EdidStrings => (K::MatchEdidStrings, K::ImportEdidStrings),
+            ImportMode::Edid => (K::MatchEdid, K::ImportEdid),
+        };
+        let i18n = &self.i18n;
+        let (mode, reset) = (&mut self.s.import_mode, &mut self.s.import_reset);
+        let hover = format!(
+            "{}: {}
+
+{}",
+            i18n.t(K::ImportMatchBy),
+            i18n.t(label(*mode).1),
+            i18n.t(K::ImportModeHover)
+        );
+        egui::ComboBox::from_id_salt("import_mode")
+            .selected_text(i18n.t(label(*mode).0))
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                ui.label(widgets::muted(ui, i18n.t(K::ImportMatchBy)));
+                for m in ImportMode::ALL {
+                    ui.selectable_value(mode, m, i18n.t(label(m).1));
+                }
+                ui.separator();
+                ui.checkbox(reset, i18n.t(K::ImportReset));
+            })
+            .response
+            .on_hover_text(hover);
+        if ui
+            .add_enabled(has_doc && idle, Button::new(self.i18n.t(K::ImportShort)))
+            .on_hover_text(self.i18n.t(K::ImportTranslationHover))
+            .clicked()
+        {
+            self.import_translation_dialog(self.cur);
+        }
     }
 
     fn file_menu(&mut self, ui: &mut egui::Ui) {
@@ -195,17 +285,6 @@ impl App {
             self.close_all();
         }
         ui.checkbox(&mut self.s.restore_tabs, self.i18n.t(K::RestoreTabs));
-        ui.separator();
-        if ui
-            .add_enabled(
-                has_doc && self.heuristic.is_none(),
-                egui::Button::new(self.i18n.t(K::ImportTranslation)),
-            )
-            .on_hover_text(self.i18n.t(K::ImportTranslationHover))
-            .clicked()
-        {
-            self.import_translation_dialog(self.cur);
-        }
         ui.separator();
         if ui
             .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::ExportSst)))
@@ -289,13 +368,6 @@ impl App {
         ui.checkbox(&mut self.s.only_matching_dicts, self.i18n.t(K::OnlyMatchingLanguages));
         ui.separator();
         if ui
-            .button(self.i18n.t(K::ApplyDictionary))
-            .on_hover_text(self.i18n.t(K::ApplyDictionaryHover))
-            .clicked()
-        {
-            self.apply_dictionary(false);
-        }
-        if ui
             .button(format!(
                 "{} ({})",
                 self.i18n.t(K::ApplyDictionary),
@@ -306,13 +378,6 @@ impl App {
             self.apply_dictionary(true);
         }
         let idle = self.heuristic.is_none();
-        if ui
-            .add_enabled(idle, egui::Button::new(self.i18n.t(K::ApplyHeuristic)))
-            .on_hover_text(self.i18n.t(K::ApplyHeuristicHover))
-            .clicked()
-        {
-            self.apply_heuristic(false);
-        }
         if ui
             .add_enabled(
                 idle,

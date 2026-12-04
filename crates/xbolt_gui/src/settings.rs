@@ -354,6 +354,8 @@ pub(crate) struct Settings {
     pub sort: TableSort,
     /// How the last import of a translation matched strings.
     pub import_mode: xbolt_core::dict::import::ImportMode,
+    /// Importing a translation resets every string first.
+    pub import_reset: bool,
     /// The least similarity (%) of a dictionary pair heuristic translation uses.
     pub heuristic_min: u8,
     /// What a save keeps of the files it overwrites.
@@ -399,6 +401,7 @@ impl Default for Settings {
             mcm_overwrite_source: false,
             heuristic_min: 70,
             import_mode: xbolt_core::dict::import::ImportMode::default(),
+            import_reset: false,
             source_lang: None,
             dest_lang: None,
             dict_dirs: None,

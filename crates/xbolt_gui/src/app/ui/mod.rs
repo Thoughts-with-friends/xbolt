@@ -18,7 +18,6 @@ mod text_menu;
 mod title_bar;
 
 use super::App;
-use crate::{glass::widgets, i18n::K};
 
 impl App {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui) {
@@ -32,71 +31,7 @@ impl App {
         self.log_window();
         #[cfg(feature = "plamo")]
         self.local_model_window();
-        self.import_window();
         self.toast();
-    }
-
-    /// The options of an import of a translation (see [`App::import_translation_dialog`]).
-    fn import_window(&mut self) {
-        use xbolt_core::dict::import::ImportMode;
-        let Some(d) = &mut self.import else { return };
-        let i18n = &self.i18n;
-        let mut open = true;
-        let mut run = false;
-        let mut cancel = false;
-        let doc = self.docs.get(d.doc).map(xbolt_core::Document::name).unwrap_or_default();
-        egui::Window::new(i18n.t(K::ImportTranslation).trim_end_matches('…'))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(&self.ctx, |ui| {
-                ui.set_width(380.0);
-                egui::Grid::new("import_files")
-                    .num_columns(2)
-                    .spacing([12.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label(widgets::muted(ui, i18n.t(K::Dictionary)));
-                        ui.label(
-                            d.path
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned())
-                                .unwrap_or_default(),
-                        )
-                        .on_hover_text(d.path.display().to_string());
-                        ui.end_row();
-                        ui.label(widgets::muted(ui, "→"));
-                        ui.label(&doc);
-                        ui.end_row();
-                    });
-                ui.separator();
-                ui.label(i18n.t(K::ImportMatchBy))
-                    .on_hover_text(i18n.t(K::ImportModeHover));
-                for m in ImportMode::ALL {
-                    let k = match m {
-                        ImportMode::FormIdRelaxed => K::ImportFormIdRelaxed,
-                        ImportMode::FormIdStrict => K::ImportFormIdStrict,
-                        ImportMode::FormId => K::ImportFormId,
-                        ImportMode::StringsOnly => K::ImportStringsOnly,
-                        ImportMode::EdidStrings => K::ImportEdidStrings,
-                        ImportMode::Edid => K::ImportEdid,
-                    };
-                    ui.radio_value(&mut d.opts.mode, m, i18n.t(k));
-                }
-                ui.separator();
-                ui.checkbox(&mut d.opts.overwrite, i18n.t(K::ImportOverwrite));
-                ui.checkbox(&mut d.opts.reset, i18n.t(K::ImportReset));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    run = ui.add(crate::glass::Button::new(i18n.t(K::Import)).primary()).clicked();
-                    cancel = ui.add(crate::glass::Button::new(i18n.t(K::Cancel))).clicked();
-                });
-            });
-        if run && let Some(d) = self.import.take() {
-            self.import_translation(d);
-        } else if cancel || !open {
-            self.import = None;
-        }
     }
 
     /// The notice of [`App::notify`], bottom right above the status bar; it

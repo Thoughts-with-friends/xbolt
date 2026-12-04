@@ -227,7 +227,7 @@ keys! {
     ExportAllXml => "Export all as XML…",
     Exported => "Exported",
     ImportTranslation => "Import translation…",
-    ImportTranslationHover => "Applies the translations of a dictionary file (such as the .sst of an earlier version of this mod) by where the strings are or by their text.",
+    ImportTranslationHover => "Applies to this file a dictionary file (the .sst of an earlier version of the mod, say) or a translated copy of the plugin, matched as chosen on the left. With Overwrite, translations already there are replaced too.",
     ImportMatchBy => "Match by",
     ImportFormIdRelaxed => "Form ID (relaxed) + source text",
     ImportFormIdStrict => "Form ID (strict) + source text",
@@ -260,6 +260,15 @@ keys! {
     PairSource => "The original plugin",
     PairDest => "Its translation",
     ShowInFolder => "Show in folder",
+    OverwriteShort => "Overwrite",
+    ImportShort => "Import…",
+    ApplyTools => "Apply",
+    MatchFormIdRelaxed => "Form ID + text",
+    MatchFormIdStrict => "Strict form ID + text",
+    MatchFormId => "Form ID",
+    MatchStringsOnly => "Text",
+    MatchEdidStrings => "Editor ID + text",
+    MatchEdid => "Editor ID",
 }
 
 /// The loaded GUI translation.
