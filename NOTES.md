@@ -90,9 +90,10 @@ Skyrim port (`Oblivion.esm`) against `BDD_Oblivion.eet`:
 
 So books are also looked up by their words (`xbolt_core::dict::markup`), and
 the translation gets the document's tags: which tag became which is learned
-from the document's books the dictionary has. With it, 505 of the 578 books get
-a translation, marked "to review" (translators often re-wrapped lines, so the
-`<br>` count can differ).
+from the document's books the dictionary has. With it, 448 of the 531 texts
+with tags get a translation, marked "to review" (translators often re-wrapped
+lines, so the `<br>` count can differ). Texts of tags only (20 books of
+pictures) have no words to match by: they would all match each other.
 
 Each mode has replacement rules for dictionary translations, applied in
 order outside tags (image paths have underscores): for a dictionary whose
