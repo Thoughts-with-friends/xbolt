@@ -30,10 +30,11 @@ commit `9aa38d6`).
   its source are kept apart and stay under the MPL-2.0, with SPDX headers:
   - `xbolt_core`: `dict/sst.rs`, `dict/cache.rs`, `dict/xml.rs`,
     `papyrus_no_translation.txt`
-  - `xbolt_esp`: `skyrim_defs.txt`
-  - Each crate's `NOTICE.md` says which xTranslator file each came from. The
-    rest of these crates is MIT OR Apache-2.0; their license field (and
-    `xbolt_gui`'s, which links them) is `(MIT OR Apache-2.0) AND MPL-2.0`.
+  - `xbolt_core/NOTICE.md` says which xTranslator file each came from. The
+    rest of the crate is MIT OR Apache-2.0; its license field (and
+    `xbolt_gui`'s, which links it) is `(MIT OR Apache-2.0) AND MPL-2.0`.
+  - The list of Skyrim's text fields (`xbolt_esp::defs`) is written by hand
+    in xbolt_esp: which fields hold text is a fact of the game's file format.
   - New code taken from xTranslator goes into such files, never into the
     others.
 

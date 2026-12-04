@@ -25,10 +25,6 @@ pub enum Error {
     #[error("invalid signature `{0}`: a signature has 4 characters")]
     InvalidSignature(String),
 
-    /// A field definition line could not be parsed.
-    #[error("invalid field definition `{0}`")]
-    InvalidDefinition(String),
-
     /// A value does not fit its field.
     #[error("{0} is too large for the file format")]
     TooLarge(&'static str),

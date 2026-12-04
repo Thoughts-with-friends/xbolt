@@ -4,7 +4,7 @@ description            = "Reader and writer for Bethesda plugins (.esp/.esm/.esl
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true
-license                = "(MIT OR Apache-2.0) AND MPL-2.0" # MPL-2.0: the files in NOTICE.md
+license.workspace      = true
 rust-version.workspace = true
 
 [dependencies]

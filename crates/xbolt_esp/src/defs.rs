@@ -1,6 +1,6 @@
 //! Which subrecords hold translatable text.
 
-use crate::{Error, Result, Sig, StringList};
+use crate::{Sig, StringList};
 
 /// An extra condition for a field to be text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,68 +25,52 @@ pub struct FieldDef {
     pub proc: FieldProc,
 }
 
-/// The table of text fields. Exact `field=record` rules win over `field=****` fallbacks.
-#[derive(Clone, Debug, Default)]
+/// The table of text fields. Exact `field=record` rules win over `field=any` fallbacks.
+#[derive(Clone, Copy, Debug, Default)]
 pub struct FieldDefs {
-    defs: Vec<FieldDef>,
+    defs: &'static [FieldDef],
 }
 
-/// Skyrim (LE and SE) text fields, as `FIELD=RECORD=LIST` with optional `*`
-/// (not null) and `-proc` suffixes. `****` matches any record. From
-/// xTranslator, under the MPL-2.0: see the file.
-const SKYRIM_DEFS: &str = include_str!("skyrim_defs.txt");
+const fn def(field: &str, record: Option<Sig>, list: StringList, not_null: bool, proc: FieldProc) -> FieldDef {
+    FieldDef {
+        field: Sig::new(field),
+        record,
+        list,
+        not_null,
+        proc,
+    }
+}
+
+/// Skyrim (LE and SE) text fields. `None`: any record (the fallbacks, last).
+#[rustfmt::skip]
+const SKYRIM: &[FieldDef] = &[
+    def("DNAM", Some(Sig::new("MGEF")), StringList::Strings,   false, FieldProc::None),
+    def("NAM1", Some(Sig::new("INFO")), StringList::IlStrings, true,  FieldProc::None),
+    def("SHRT", Some(Sig::new("NPC_")), StringList::Strings,   false, FieldProc::None),
+    def("CNAM", Some(Sig::new("QUST")), StringList::DlStrings, false, FieldProc::None),
+    def("CNAM", Some(Sig::new("BOOK")), StringList::DlStrings, false, FieldProc::None),
+    def("TNAM", Some(Sig::new("WOOP")), StringList::Strings,   false, FieldProc::None),
+    def("NNAM", Some(Sig::new("QUST")), StringList::Strings,   false, FieldProc::None),
+    def("ITXT", Some(Sig::new("MESG")), StringList::Strings,   false, FieldProc::None),
+    def("RDMP", Some(Sig::new("REGN")), StringList::Strings,   false, FieldProc::None),
+    def("RNAM", Some(Sig::new("ACTI")), StringList::Strings,   false, FieldProc::None),
+    def("RNAM", Some(Sig::new("FLOR")), StringList::Strings,   false, FieldProc::None),
+    def("RNAM", Some(Sig::new("INFO")), StringList::Strings,   true,  FieldProc::None),
+    def("BPTN", Some(Sig::new("BPTD")), StringList::Strings,   false, FieldProc::None),
+    def("MNAM", Some(Sig::new("FACT")), StringList::Strings,   false, FieldProc::None),
+    def("FNAM", Some(Sig::new("FACT")), StringList::Strings,   false, FieldProc::None),
+    def("DESC", Some(Sig::new("LSCR")), StringList::Strings,   false, FieldProc::None),
+    def("DATA", Some(Sig::new("GMST")), StringList::Strings,   false, FieldProc::StringGameSetting),
+    def("EPFD", Some(Sig::new("PERK")), StringList::Strings,   false, FieldProc::PerkStringData),
+    def("EPF2", Some(Sig::new("PERK")), StringList::Strings,   false, FieldProc::None),
+    def("FULL", None,                   StringList::Strings,   false, FieldProc::None),
+    def("DESC", None,                   StringList::DlStrings, false, FieldProc::None),
+];
 
 impl FieldDefs {
     /// The definitions for Skyrim LE/SE/AE.
-    pub fn skyrim() -> Self {
-        #[expect(clippy::expect_used, reason = "the built-in table is valid")]
-        Self::parse(SKYRIM_DEFS).expect("built-in definitions are valid")
-    }
-
-    /// Parses definitions: one `FIELD=RECORD=LIST[*][-gmst|-perk]` per line;
-    /// `#` starts a comment.
-    ///
-    /// # Errors
-    /// When a line is malformed.
-    pub fn parse(text: &str) -> Result<Self> {
-        let mut defs = Vec::new();
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let line = line.strip_prefix("Def_:").unwrap_or(line);
-            let bad = || Error::InvalidDefinition(line.to_owned());
-            let mut parts = line.splitn(3, '=');
-            let field: Sig = parts.next().ok_or_else(bad)?.parse()?;
-            let record = parts.next().ok_or_else(bad)?;
-            let record = if record == "****" { None } else { Some(record.parse()?) };
-            let rest = parts.next().ok_or_else(bad)?;
-            let (rest, proc) = match rest.split_once('-') {
-                Some((r, "gmst" | "proc1")) => (r, FieldProc::StringGameSetting),
-                Some((r, "perk" | "proc2")) => (r, FieldProc::PerkStringData),
-                Some((r, _)) => (r, FieldProc::None),
-                None => (rest, FieldProc::None),
-            };
-            let (rest, not_null) = match rest.strip_suffix('*') {
-                Some(r) => (r, true),
-                None => (rest, false),
-            };
-            let list = match rest {
-                "0" => StringList::Strings,
-                "1" => StringList::DlStrings,
-                "2" => StringList::IlStrings,
-                _ => return Err(bad()),
-            };
-            defs.push(FieldDef {
-                field,
-                record,
-                list,
-                not_null,
-                proc,
-            });
-        }
-        Ok(Self { defs })
+    pub const fn skyrim() -> Self {
+        Self { defs: SKYRIM }
     }
 
     /// The definition of `field` in `record`, if it is text.
