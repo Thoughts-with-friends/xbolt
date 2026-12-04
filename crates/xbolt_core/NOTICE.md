@@ -13,4 +13,4 @@ rest of the crate is MIT OR Apache-2.0. Their source is in this repository:
 | `src/dict/sst.rs`                    | `TESVT_SSTFunc.pas`, `TESVT_Typedef.pas`  | The `.sst` dictionary format, versions 1 to 8            |
 | `src/dict/cache.rs`                  | `TESVT_SSTFunc.pas`, `TESVT_Const.pas`    | The vocabulary cache format (`SST2`)                     |
 | `src/dict/xml.rs`                    | `TESVT_SSTFunc.pas`                       | The XML dictionary format (`SSTXMLRessources`)           |
-| `src/papyrus_no_translation.txt`     | `Data/SkyrimSE/pexNoTransProc.txt`        | Papyrus functions whose string arguments are not text    |
+| `src/papyrus_no_translation.rs`      | `Data/SkyrimSE/pexNoTransProc.txt`        | Papyrus functions whose string arguments are not text    |

@@ -29,7 +29,7 @@ commit `9aa38d6`).
 - **Licensing:** the MPL-2.0 is a file-level copyleft. The files written from
   its source are kept apart and stay under the MPL-2.0, with SPDX headers:
   - `xbolt_core`: `dict/sst.rs`, `dict/cache.rs`, `dict/xml.rs`,
-    `papyrus_no_translation.txt`
+    `papyrus_no_translation.rs`
   - `xbolt_core/NOTICE.md` says which xTranslator file each came from. The
     rest of the crate is MIT OR Apache-2.0; its license field (and
     `xbolt_gui`'s, which links it) is `(MIT OR Apache-2.0) AND MPL-2.0`.
