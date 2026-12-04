@@ -7,7 +7,7 @@ pub enum ProviderKind {
     Anthropic,
     DeepL,
     GoogleFree,
-    /// PLaMo 3 Translate on llama.cpp's `llama-server` at `base_url`.
+    /// PLaMo 3 Translate on llama.cpp's `llama-server` at `base_url` (feature `plamo`).
     Plamo,
     /// PLaMo 3 Translate loaded in this process (feature `plamo`).
     PlamoInProcess,
@@ -23,9 +23,10 @@ impl ProviderKind {
         Self::PlamoInProcess,
     ];
 
-    /// Whether this build can use the provider.
+    /// Whether this build can use the provider. (The PLaMo kinds stay without
+    /// feature `plamo`, so settings written by a build with it still read.)
     pub const fn available(self) -> bool {
-        !matches!(self, Self::PlamoInProcess) || cfg!(feature = "plamo")
+        !self.is_plamo() || cfg!(feature = "plamo")
     }
 
     /// Whether the provider is a PLaMo model.

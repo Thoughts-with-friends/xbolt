@@ -46,6 +46,7 @@ impl App {
         widgets::section_separator(ui);
 
         widgets::section_title(ui, i18n.t(K::Credits));
+        #[cfg(feature = "plamo")]
         ui.horizontal_wrapped(|ui| {
             ui.label(i18n.t(K::CreditPlamo));
             ui.hyperlink_to("NOTICE", format!("{REPO}/blob/main/crates/xbolt_plamo/NOTICE.md"));

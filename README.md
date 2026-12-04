@@ -9,14 +9,14 @@ A translation tool for Bethesda game mods, in the spirit of xTranslator.
 - Translation:
   - LLMs (OpenAI-compatible, Anthropic)
   - DeepL and Google
-  - PLaMo 3 Translate, run locally
+  - PLaMo 3 Translate, run locally (feature `plamo`; release builds for Windows)
 - Game modes: Skyrim LE/SE, Fallout 4/76/NV, Starfield
 
 ## Build
 
 ```sh
 cargo run --release                     # the GUI
-cargo run --release --features plamo    # with PLaMo 3 built in (needs CMake, a C++ compiler and libclang)
+cargo run --release --features plamo    # with PLaMo 3 (needs CMake, a C++ compiler and libclang)
 ```
 
 `plamo-vulkan` and `plamo-cuda` build llama.cpp with a GPU backend. See

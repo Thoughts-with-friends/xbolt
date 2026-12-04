@@ -11,13 +11,14 @@
 //! - Anthropic Messages API.
 //! - DeepL.
 //! - Google Translate (free endpoint, one string per request).
-//! - PLaMo 3 Translate on llama.cpp's `llama-server`, or in this process with
-//!   feature `plamo` (one string per request).
+//! - With feature `plamo`: PLaMo 3 Translate on llama.cpp's `llama-server`,
+//!   or in this process (one string per request).
 
 mod config;
 mod lang;
 mod llm;
 mod mt;
+#[cfg(feature = "plamo")]
 mod plamo;
 
 use std::{
@@ -125,7 +126,12 @@ async fn translate_batch(
             ProviderKind::OpenAiCompatible | ProviderKind::Anthropic => llm::translate(http, cfg, req, batch).await,
             ProviderKind::DeepL => mt::deepl(http, cfg, req, batch).await,
             ProviderKind::GoogleFree => mt::google(http, req, batch).await,
+            #[cfg(feature = "plamo")]
             ProviderKind::Plamo | ProviderKind::PlamoInProcess => plamo::translate(http, cfg, req, batch, cancel).await,
+            #[cfg(not(feature = "plamo"))]
+            ProviderKind::Plamo | ProviderKind::PlamoInProcess => Err(Error::Config(
+                "this build of xbolt has no PLaMo support (feature `plamo`)".into(),
+            )),
         };
         match r {
             Err(e) if e.is_transient() && attempt < cfg.max_retries => {

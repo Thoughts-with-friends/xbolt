@@ -9,11 +9,11 @@ rust-version.workspace = true
 
 [features]
 default = []
-# PLaMo 3 Translate in this process (llama.cpp).
-plamo = ["xbolt_plamo/llama"]
+# PLaMo 3 Translate: on llama-server, or in this process (llama.cpp).
+plamo = ["dep:xbolt_plamo", "xbolt_plamo/llama"]
 
 [dependencies]
-xbolt_plamo.workspace = true
+xbolt_plamo = { workspace = true, optional = true }
 reqwest.workspace    = true
 serde.workspace      = true
 serde_json.workspace = true

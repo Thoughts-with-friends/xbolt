@@ -39,6 +39,7 @@ impl App {
                 self.s.providers.remove(self.s.active_provider);
                 self.s.active_provider = self.s.active_provider.saturating_sub(1);
             }
+            #[cfg(feature = "plamo")]
             if ui
                 .add(Button::new(format!("{}…", i18n.t(K::LocalModel))).small())
                 .clicked()

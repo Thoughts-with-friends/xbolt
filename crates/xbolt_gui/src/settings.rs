@@ -147,6 +147,7 @@ pub(crate) fn update_window_geometry(
     }
 }
 
+#[cfg(feature = "plamo")]
 /// What runs the local model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Runner {
@@ -156,6 +157,7 @@ pub(crate) enum Runner {
     Server,
 }
 
+#[cfg(feature = "plamo")]
 impl Default for Runner {
     fn default() -> Self {
         if xbolt_plamo::IN_PROCESS {
@@ -166,6 +168,7 @@ impl Default for Runner {
     }
 }
 
+#[cfg(feature = "plamo")]
 /// A local model (PLaMo 3 Translate), run in xbolt or by llama.cpp's `llama-server`.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -187,6 +190,7 @@ pub(crate) struct LocalModelSettings {
     pub autoload: bool,
 }
 
+#[cfg(feature = "plamo")]
 impl LocalModelSettings {
     /// The runner this build supports.
     pub fn runner(&self) -> Runner {
@@ -198,6 +202,7 @@ impl LocalModelSettings {
     }
 }
 
+#[cfg(feature = "plamo")]
 impl Default for LocalModelSettings {
     fn default() -> Self {
         Self {
@@ -285,6 +290,7 @@ pub(crate) fn cache_dir(game: Game) -> PathBuf {
 }
 
 /// Where downloaded models go.
+#[cfg(feature = "plamo")]
 pub(crate) const MODELS_DIR: &str = "./.xbolt/models";
 
 /// What the table is sorted by.
@@ -343,7 +349,12 @@ pub(crate) struct Settings {
     /// The log window (eframe remembers only the main window).
     pub log_window: WindowGeometry,
     pub show_log: bool,
+    #[cfg(feature = "plamo")]
     pub local: LocalModelSettings,
+    /// The local model settings of a build with feature `plamo`, kept as they are.
+    #[cfg(not(feature = "plamo"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local: Option<serde_json::Value>,
     /// Recently opened documents, newest first.
     pub recent_files: Vec<String>,
     /// The tabs of the last session, and the current one.
@@ -385,7 +396,10 @@ impl Default for Settings {
             auto_apply_dict: true,
             log_window: WindowGeometry::default(),
             show_log: false,
+            #[cfg(feature = "plamo")]
             local: LocalModelSettings::default(),
+            #[cfg(not(feature = "plamo"))]
+            local: None,
             recent_files: Vec::new(),
             open_files: Vec::new(),
             current_file: 0,
@@ -433,6 +447,7 @@ impl Settings {
     /// Moves the settings of before modes into the current mode.
     fn migrate(&mut self) {
         // PLaMo 2 is no longer supported: drop its old default repository.
+        #[cfg(feature = "plamo")]
         if self.local.repo.contains("plamo-2") {
             self.local.repo.clear();
         }

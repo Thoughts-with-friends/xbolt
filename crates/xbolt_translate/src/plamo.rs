@@ -57,7 +57,6 @@ pub(crate) async fn translate(
     Ok(out)
 }
 
-#[cfg(feature = "plamo")]
 async fn in_process(
     r: &xbolt_plamo::Request<'_>,
     max_tokens: u32,
@@ -66,12 +65,4 @@ async fn in_process(
     let engine = xbolt_plamo::engine::current()
         .ok_or_else(|| Error::Config("no PLaMo model is loaded: load one in Local model".into()))?;
     Ok(engine.translate(r, max_tokens, cancel.clone()).await?)
-}
-
-#[cfg(not(feature = "plamo"))]
-#[expect(clippy::unused_async, reason = "same signature as with the feature")]
-async fn in_process(_: &xbolt_plamo::Request<'_>, _: u32, _: &CancellationToken) -> Result<String, Error> {
-    Err(Error::Config(
-        "this build of xbolt cannot run models itself (feature `plamo`); use llama-server".into(),
-    ))
 }

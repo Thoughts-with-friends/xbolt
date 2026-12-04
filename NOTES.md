@@ -122,6 +122,11 @@ commit `3d69a11`, by Hideyuki Tanaka, under MIT OR Apache-2.0 (used under MIT).
   model cards on Hugging Face: `pfnet/plamo-3-translate-{0.8b,2b,8b,31b}` and
   their `-GGUF` repositories.
 - xbolt supports PLaMo 3 only. PLaMo 2 was dropped on purpose.
+- Everything of PLaMo is behind feature `plamo`: without it, `xbolt_plamo` is
+  not built, and there are no PLaMo providers, local model window or
+  settings. (The provider kinds stay, and the local model settings are kept
+  as they are, so a settings file of a `plamo` build still reads.)
+- CI and releases build the `plamo` variants on Windows only.
 
 ### llama-cpp-rs
 

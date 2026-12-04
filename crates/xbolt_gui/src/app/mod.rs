@@ -49,10 +49,12 @@ enum Msg {
     },
     Saved(Result<Vec<PathBuf>, String>),
     Models(usize, Result<Vec<String>, String>),
+    #[cfg(feature = "plamo")]
     HfFiles(Result<Vec<xbolt_plamo::catalog::ModelFile>, String>),
     /// Dictionary suggestions of an entry.
     Suggestions(SuggestionKey, Vec<actions::Suggestion>),
     /// llama.cpp installed: where `llama-server` was found.
+    #[cfg(feature = "plamo")]
     ServerInstalled(Result<Option<PathBuf>, String>),
 }
 
@@ -184,7 +186,9 @@ pub(crate) struct App {
     vocab_building: bool,
     importing: bool,
     /// The local model window.
+    #[cfg(feature = "plamo")]
     show_local: bool,
+    #[cfg(feature = "plamo")]
     local: actions::LocalModel,
     /// The OS backdrop applied, and for which palette mode.
     applied_backdrop: Option<(crate::glass::Backdrop, bool)>,
@@ -247,7 +251,9 @@ impl App {
             settings_game: Game::default(),
             vocab_building: false,
             importing: false,
+            #[cfg(feature = "plamo")]
             show_local: false,
+            #[cfg(feature = "plamo")]
             local: actions::LocalModel::default(),
         };
         if let Some(e) = load_error {
@@ -258,6 +264,7 @@ impl App {
         }
         app.settings_game = app.s.game;
         app.ensure_dict(app.s.game);
+        #[cfg(feature = "plamo")]
         app.autoload_model();
         app.restore_tabs();
         // Files given on the command line (or dropped on the executable).
@@ -325,9 +332,11 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        self.stop_server();
         #[cfg(feature = "plamo")]
-        xbolt_plamo::engine::set_current(None);
+        {
+            self.stop_server();
+            xbolt_plamo::engine::set_current(None);
+        }
     }
 }
 

@@ -114,7 +114,9 @@ impl App {
                     }
                     self.suggestions = Some((key, Arc::new(s)));
                 }
+                #[cfg(feature = "plamo")]
                 Msg::HfFiles(r) => self.local.files_listed(r, &self.log),
+                #[cfg(feature = "plamo")]
                 Msg::ServerInstalled(r) => {
                     self.local.installing = false;
                     match r {
@@ -128,6 +130,7 @@ impl App {
                 }
             }
         }
+        #[cfg(feature = "plamo")]
         self.poll_local();
         self.poll_heuristic();
 
