@@ -24,5 +24,9 @@ thiserror.workspace  = true
 tokio.workspace      = true
 tokio-util.workspace = true
 
+[[example]]
+name              = "translate"
+required-features = ["llama"]
+
 [lints]
 workspace = true

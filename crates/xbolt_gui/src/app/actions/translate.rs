@@ -55,6 +55,11 @@ impl App {
             dest_lang: gs.dest_lang,
             items,
         };
+        // The built-in model loads on demand; requests wait for it.
+        #[cfg(feature = "plamo")]
+        if cfg.kind == xbolt_translate::ProviderKind::PlamoInProcess && !self.model_usable() {
+            self.load_model();
+        }
         let ctx = self.ctx.clone();
         xbolt_translate::spawn(self.rt.handle(), cfg, req, tx, cancel.clone(), move || {
             ctx.request_repaint()

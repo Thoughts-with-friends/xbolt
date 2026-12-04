@@ -154,13 +154,23 @@ impl App {
         if models.is_empty() {
             ui.label(widgets::muted(ui, crate::settings::MODELS_DIR));
         }
+        let mut select = None;
         for m in models {
             let s = m.display().to_string();
             let name = crate::app::short_path(&m);
             let size = std::fs::metadata(&m).map(|x| human_size(x.len())).unwrap_or_default();
             if widgets::nav_item(ui, self.s.local.model == s, &name, &size, None).clicked() {
-                self.s.local.model = s;
+                select = Some(m);
             }
+        }
+        if ui
+            .add(Button::new(self.i18n.t(K::PickModelFile)).small().ghost())
+            .clicked()
+        {
+            select = rfd::FileDialog::new().add_filter("GGUF", &["gguf"]).pick_file();
+        }
+        if let Some(m) = select {
+            self.select_model(&m);
         }
         widgets::section_separator(ui);
 

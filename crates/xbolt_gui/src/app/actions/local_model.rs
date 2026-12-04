@@ -68,6 +68,14 @@ pub(crate) fn local_models() -> Vec<PathBuf> {
     v
 }
 
+/// Whether `a` and `b` name the same file (`./x` and `x` do).
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    a == b
+        || std::fs::canonicalize(a)
+            .ok()
+            .is_some_and(|a| std::fs::canonicalize(b).ok() == Some(a))
+}
+
 /// `1.5 GB`.
 pub(crate) fn human_size(n: u64) -> String {
     #[expect(clippy::cast_precision_loss, reason = "display")]
@@ -134,7 +142,7 @@ impl App {
     }
 
     pub(crate) fn poll_local(&mut self) {
-        let mut finished = false;
+        let (mut finished, mut load) = (false, false);
         if let Some(d) = &mut self.local.download {
             while let Ok(ev) = d.rx.try_recv() {
                 match ev {
@@ -146,6 +154,7 @@ impl App {
                         self.log.push(format!("downloaded {}", p.display()));
                         self.s.local.model = p.display().to_string();
                         finished = true;
+                        load = true;
                     }
                     DownloadEvent::Failed(e) => {
                         self.log.push(format!("{}: {e}", d.file));
@@ -157,6 +166,26 @@ impl App {
         }
         if finished {
             self.local.download = None;
+        }
+        if load {
+            self.load_model();
+        }
+    }
+
+    /// Whether the selected model is loaded or loading.
+    pub(crate) fn model_usable(&self) -> bool {
+        use xbolt_plamo::engine::EngineState;
+        xbolt_plamo::engine::current().is_some_and(|e| {
+            matches!(e.state(), EngineState::Ready | EngineState::Loading(_))
+                && same_file(e.path(), std::path::Path::new(self.s.local.model.trim()))
+        })
+    }
+
+    /// Selects `path` and loads it, unless it is loaded already.
+    pub(crate) fn select_model(&mut self, path: &std::path::Path) {
+        self.s.local.model = path.display().to_string();
+        if !self.model_usable() {
+            self.load_model();
         }
     }
 
