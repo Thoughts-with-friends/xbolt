@@ -1,0 +1,28 @@
+[package]
+name                   = "xbolt_plamo"
+description            = "PLaMo Translate for xbolt: PFML prompts, the PFN model catalog, GGUF downloads, llama-server and in-process llama.cpp."
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+
+[features]
+default = []
+# Runs GGUF models in this process with llama.cpp (needs CMake, a C++ compiler and libclang to build).
+llama = ["dep:llama-cpp-2", "llama-cpp-2/openmp"]
+# GPU backends of llama.cpp.
+vulkan = ["llama", "llama-cpp-2/vulkan"]
+cuda   = ["llama", "llama-cpp-2/cuda"]
+
+[dependencies]
+llama-cpp-2 = { workspace = true, optional = true }
+reqwest.workspace    = true
+serde.workspace      = true
+serde_json.workspace = true
+thiserror.workspace  = true
+tokio.workspace      = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true
