@@ -23,7 +23,7 @@ papyrus_pex   = { git = "https://github.com/SARDONYX-sard/papyrus_analyzer" }
 
 aho-corasick = "1.1.5"
 arboard      = { version = "3.7", default-features = false }
-eframe       = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+eframe       = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "persistence", "links", "wayland", "x11"] }
 egui         = { version = "0.38.0", features = ["serde"] }
 egui_extras  = "0.38.0"
 encoding_rs  = "0.8.44"
