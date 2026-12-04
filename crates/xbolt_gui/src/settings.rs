@@ -94,6 +94,28 @@ impl Default for WindowGeometry {
 }
 
 impl WindowGeometry {
+    /// The main window when nothing is saved yet.
+    pub(crate) const MAIN: Self = Self {
+        pos_x: 160.0,
+        pos_y: 120.0,
+        width: 1400.0,
+        height: 860.0,
+        maximized: false,
+    };
+
+    /// Whether the geometry can be shown: not the size or position of a
+    /// minimized window (Windows moves those to -32000 and shrinks them).
+    pub(crate) fn usable(&self) -> bool {
+        let finite = [self.pos_x, self.pos_y, self.width, self.height]
+            .iter()
+            .all(|v| v.is_finite());
+        finite
+            && self.width >= 320.0
+            && self.height >= 200.0
+            && (-1000.0..20000.0).contains(&self.pos_x)
+            && (-1000.0..20000.0).contains(&self.pos_y)
+    }
+
     /// Applies the geometry to a viewport builder.
     pub(crate) fn to_builder(&self, b: egui::ViewportBuilder) -> egui::ViewportBuilder {
         b.with_position(egui::pos2(self.pos_x, self.pos_y))
@@ -115,7 +137,10 @@ pub(crate) fn update_window_geometry(
         let mut temp_size = None;
         let mut temp_maximized = None;
 
-        if let Some(info) = i.raw.viewports.get(&viewport_id) {
+        // A minimized window has no useful geometry: keep the last one.
+        if let Some(info) = i.raw.viewports.get(&viewport_id)
+            && info.minimized != Some(true)
+        {
             temp_maximized = Some(info.maximized.unwrap_or(false));
 
             if let Some(inner_rect) = info.inner_rect {
@@ -131,14 +156,17 @@ pub(crate) fn update_window_geometry(
     });
 
     if !geometry.maximized {
+        let mut g = geometry.clone();
         if let Some(pos) = pos {
-            geometry.pos_x = pos.x;
-            geometry.pos_y = pos.y;
+            g.pos_x = pos.x;
+            g.pos_y = pos.y;
         }
-
         if let Some(size) = size {
-            geometry.width = size.x;
-            geometry.height = size.y;
+            g.width = size.x;
+            g.height = size.y;
+        }
+        if g.usable() {
+            *geometry = g;
         }
     }
 
@@ -306,7 +334,8 @@ pub(crate) struct Settings {
     pub overwrite: bool,
     /// Apply the dictionary to a file as soon as it is opened.
     pub auto_apply_dict: bool,
-    /// The log window (eframe remembers only the main window).
+    /// The main window (`None`: not saved yet).
+    pub window: Option<WindowGeometry>,
     pub log_window: WindowGeometry,
     pub show_log: bool,
     #[cfg(feature = "plamo")]
@@ -354,6 +383,7 @@ impl Default for Settings {
             only_matching_dicts: true,
             overwrite: false,
             auto_apply_dict: true,
+            window: None,
             log_window: WindowGeometry::default(),
             show_log: false,
             #[cfg(feature = "plamo")]
@@ -380,17 +410,56 @@ impl Settings {
     /// Loads the settings; defaults when missing or invalid.
     pub(crate) fn load() -> (Self, Option<String>) {
         match std::fs::read_to_string(SETTINGS_PATH) {
-            Ok(t) => match serde_json::from_str::<Self>(&t) {
-                Ok(mut s) => {
-                    if s.providers.is_empty() {
-                        s.providers = ProviderConfig::presets();
-                    }
-                    s.migrate();
-                    (s, None)
+            Ok(t) => {
+                let (mut s, error) = Self::parse(&t);
+                if s.providers.is_empty() {
+                    s.providers = ProviderConfig::presets();
                 }
-                Err(e) => (Self::default(), Some(format!("{SETTINGS_PATH}: {e}"))),
-            },
+                s.migrate();
+                (s, error.map(|e| format!("{SETTINGS_PATH}: {e}")))
+            }
             Err(_) => (Self::default(), None),
+        }
+    }
+
+    /// Reads settings, even those of another version or build: a value that
+    /// does not read is left at its default (an item of a list is left out)
+    /// rather than losing every setting.
+    fn parse(text: &str) -> (Self, Option<String>) {
+        let error = match serde_json::from_str::<Self>(text) {
+            Ok(s) => return (s, None),
+            Err(e) => e.to_string(),
+        };
+        let Ok(serde_json::Value::Object(fields)) = serde_json::from_str::<serde_json::Value>(text) else {
+            return (Self::default(), Some(error));
+        };
+        let reads = |v: &serde_json::Value| serde_json::from_value::<Self>(v.clone()).is_ok();
+        let mut s = serde_json::to_value(Self::default()).unwrap_or_default();
+        let mut skipped = Vec::new();
+        for (key, value) in fields {
+            let mut trial = s.clone();
+            trial[&key] = value.clone();
+            if !reads(&trial) {
+                let serde_json::Value::Array(items) = value else {
+                    skipped.push(key);
+                    continue;
+                };
+                // Keep the items that read on their own.
+                let mut kept = Vec::new();
+                for item in items {
+                    trial[&key] = serde_json::Value::Array(vec![item.clone()]);
+                    if reads(&trial) {
+                        kept.push(item);
+                    }
+                }
+                trial[&key] = serde_json::Value::Array(kept);
+                skipped.push(key);
+            }
+            s = trial;
+        }
+        match serde_json::from_value::<Self>(s) {
+            Ok(s) => (s, Some(format!("{error} (not read: {})", skipped.join(", ")))),
+            Err(_) => (Self::default(), Some(error)),
         }
     }
 
@@ -479,5 +548,39 @@ mod tests {
         let back: Settings = serde_json::from_str(&out).unwrap();
         assert_eq!(back.game(Game::SkyrimSE).dest_lang, "french");
         assert_eq!(back.game(Game::Fallout4).vocabulary[0], "Fallout4");
+    }
+}
+
+#[cfg(test)]
+mod load_tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_value_does_not_lose_the_others() {
+        let s = Settings {
+            show_log: true,
+            glossary_terms: 77,
+            ..Settings::default()
+        };
+        let mut v = serde_json::to_value(&s).unwrap();
+        // A provider kind and a value this build does not know.
+        v["providers"][1]["kind"] = "NotAKind".into();
+        v["display"] = 5.into();
+        v["window"] = serde_json::json!({ "pos_x": 10.0, "pos_y": 20.0, "width": 900.0, "height": 600.0 });
+        let (back, error) = Settings::parse(&v.to_string());
+        assert!(error.is_some_and(|e| e.contains("display")));
+        assert!(back.show_log);
+        assert_eq!(back.glossary_terms, 77);
+        assert_eq!(back.providers.len(), s.providers.len() - 1);
+        assert_eq!(back.display, DisplaySettings::default());
+        assert!(back.window.is_some_and(|w| w.usable() && w.width == 900.0));
+    }
+
+    #[test]
+    fn a_minimized_window_is_not_restored() {
+        let mut g = WindowGeometry::MAIN;
+        assert!(g.usable());
+        (g.pos_x, g.pos_y, g.width, g.height) = (-32000.0, -32000.0, 160.0, 28.0);
+        assert!(!g.usable());
     }
 }

@@ -14,8 +14,14 @@ fn main() -> eframe::Result {
     let d = &settings.display;
     // Linux (glutin) may fail to find a config for transparent windows.
     let transparent = cfg!(not(target_os = "linux")) && d.transparent;
-    let viewport = egui::ViewportBuilder::default()
-        .with_inner_size([1400.0, 860.0])
+    // The main window where it was, unless that was a minimized window's.
+    let window = settings
+        .window
+        .clone()
+        .filter(settings::WindowGeometry::usable)
+        .unwrap_or(settings::WindowGeometry::MAIN);
+    let viewport = window
+        .to_builder(egui::ViewportBuilder::default())
         .with_title(APP_TITLE)
         .with_app_id("xbolt")
         .with_min_inner_size([720.0, 440.0])
@@ -28,10 +34,10 @@ fn main() -> eframe::Result {
         Ok(icon) => viewport.with_icon(icon),
         Err(_) => viewport,
     };
-    // eframe remembers the main window's position, size and maximized state.
+    // The settings keep the window (eframe's own copy could keep a minimized one).
     let options = eframe::NativeOptions {
         viewport,
-        persist_window: true,
+        persist_window: false,
         ..Default::default()
     };
     eframe::run_native(

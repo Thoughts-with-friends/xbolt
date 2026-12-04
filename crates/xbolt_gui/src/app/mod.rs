@@ -259,6 +259,25 @@ impl App {
         if let Err(e) = crate::fonts::set_fonts(&app.ctx, &app.s.display.font) {
             app.log(e);
         }
+        // eframe restores its own copy of the window (an old one could be a
+        // minimized window's, tiny in the corner): the settings' wins.
+        if cc
+            .storage
+            .and_then(|s| s.get_string(EFRAME_WINDOW_KEY))
+            .is_some_and(|w| !w.is_empty())
+        {
+            let g = app
+                .s
+                .window
+                .clone()
+                .filter(WindowGeometry::usable)
+                .unwrap_or(WindowGeometry::MAIN);
+            app.ctx
+                .send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(g.pos_x, g.pos_y)));
+            app.ctx
+                .send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(g.width, g.height)));
+            app.ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(g.maximized));
+        }
         app.settings_game = app.s.game;
         app.ensure_dict(app.s.game);
         #[cfg(feature = "plamo")]
@@ -314,6 +333,15 @@ impl App {
         }
     }
 
+    /// Follows the main window's position and size, for the next start.
+    fn track_window(&mut self) {
+        let mut g = self.s.window.clone().unwrap_or(WindowGeometry::MAIN);
+        crate::settings::update_window_geometry(&self.ctx, egui::ViewportId::ROOT, &mut g);
+        if self.s.window.as_ref() != Some(&g) {
+            self.s.window = Some(g);
+        }
+    }
+
     fn persist(&mut self) {
         if let Ok(g) = self.log_window.read() {
             self.s.log_window = g.clone();
@@ -339,6 +367,7 @@ impl eframe::App for App {
         self.apply_display();
         self.apply_backdrop(frame);
         self.poll();
+        self.track_window();
         self.shortcuts();
         self.refresh_view();
         let image = self.background_texture();
@@ -365,10 +394,15 @@ impl eframe::App for App {
         chrome::clear_color(&Palette::get(&self.ctx), self.s.display.transparent)
     }
 
-    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        // The settings keep the window, not eframe (see `App::new`).
+        storage.set_string(EFRAME_WINDOW_KEY, String::new());
         self.persist();
     }
 }
+
+/// Where eframe stores the main window.
+const EFRAME_WINDOW_KEY: &str = "window";
 
 /// The color of a status.
 pub(crate) fn status_color(s: Status, p: &Palette) -> egui::Color32 {
