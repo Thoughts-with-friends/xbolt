@@ -208,8 +208,17 @@ impl App {
             SortKey::Source => self.view.par_sort_by_cached_key(|&i| e[i].source.to_lowercase()),
             SortKey::Dest => self.view.par_sort_by_cached_key(|&i| e[i].dest.to_lowercase()),
             SortKey::Length => self.view.par_sort_by_key(|&i| e[i].source.len()),
+            // Rows without a percentage stay last either way.
+            SortKey::Match => {
+                let desc = self.s.sort.desc;
+                self.view.par_sort_by_key(|&i| match e[i].match_percent {
+                    Some(p) if desc => -i16::from(p),
+                    Some(p) => i16::from(p),
+                    None => i16::MAX,
+                });
+            }
         }
-        if self.s.sort.desc {
+        if self.s.sort.desc && self.s.sort.key != SortKey::Match {
             self.view.reverse();
         }
         self.view_key = Some(key);

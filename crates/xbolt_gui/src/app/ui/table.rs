@@ -75,6 +75,7 @@ impl App {
             SortKey::Source => K::Source,
             SortKey::Dest => K::Dest,
             SortKey::Length => K::SortLength,
+            SortKey::Match => K::SortMatch,
         })
     }
 

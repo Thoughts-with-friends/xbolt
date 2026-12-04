@@ -204,6 +204,7 @@
   "sort": "並べ替え",
   "sort_id": "ファイル順",
   "sort_length": "長さ（バイト）",
+  "sort_match": "一致率",
   "source": "原文",
   "source_language": "原文の言語",
   "status": "状態",

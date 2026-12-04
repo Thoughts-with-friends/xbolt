@@ -262,6 +262,7 @@ keys! {
     MatchEdidStrings => "Editor ID + text",
     MatchEdid => "Editor ID",
     ApplyMatchHover => "Text: the dictionary's own matching (also with other markup and case). The others take a translation by where the string is: form ID or editor ID, record, field and occurrence. Translated plugins in the list (a Japanese esp of this file, say) are applied by these only. Without the text check, translations of changed texts come too, marked \"To review\".",
+    SortMatch => "Match %",
 }
 
 /// The loaded GUI translation.

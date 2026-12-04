@@ -292,10 +292,19 @@ pub(crate) enum SortKey {
     Dest,
     /// Bytes of the source text (UTF-8).
     Length,
+    /// The match percentage of heuristic translations; rows without one last.
+    Match,
 }
 
 impl SortKey {
-    pub(crate) const ALL: [Self; 5] = [Self::Id, Self::Context, Self::Source, Self::Dest, Self::Length];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Id,
+        Self::Context,
+        Self::Source,
+        Self::Dest,
+        Self::Length,
+        Self::Match,
+    ];
 }
 
 /// The order of the table.
