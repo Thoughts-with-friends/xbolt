@@ -88,10 +88,10 @@ fn pair_key(p: &DictEntry, mode: ImportMode) -> Option<Key<'_>> {
         ImportMode::StringsOnly => Some(Key::Source(&p.source)),
         ImportMode::Edid | ImportMode::EdidStrings => {
             let (r, f) = rf?;
-            Some(Key::Edid(p.edid.as_deref()?, r, f, p.occurrence()))
+            Some(Key::Edid(p.edid.as_deref()?, r, f, p.index))
         }
         _ => match rf {
-            Some((r, f)) if p.form_id != 0 => Some(Key::Form(form(p.form_id, mode), r, f, p.occurrence())),
+            Some((r, f)) if p.form_id != 0 => Some(Key::Form(form(p.form_id, mode), r, f, p.index)),
             _ if p.string_id != 0 => Some(Key::Table(p.list, p.string_id)),
             _ => None,
         },
@@ -209,13 +209,13 @@ mod tests {
         vec![
             // From an earlier version: the master index was 2, a text changed.
             pair("Find the sword", "剣を探す", 0x0200_0D62, b"FULL", 0, "MQ01"),
-            pair("Talk to Esbern", "エズバーンと話す", 0x0200_0D62, b"NNAM", 1, "MQ01"),
+            pair("Talk to Esbern", "エズバーンと話す", 0x0200_0D62, b"NNAM", 0, "MQ01"),
             pair(
                 "Talk to the Jarl of Whiterun",
                 "ホワイトランの首長と話す",
                 0x0200_0D62,
                 b"NNAM",
-                2,
+                1,
                 "MQ01",
             ),
         ]

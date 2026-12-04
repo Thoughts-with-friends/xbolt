@@ -4,13 +4,18 @@
 //! <SSTXMLRessources>
 //!   <Params><Addon>MyMod</Addon><Source>english</Source><Dest>japanese</Dest><Version>2</Version></Params>
 //!   <Content>
-//!     <String List="0" sID="000D62" Partial="1">
+//!     <String List="0" Partial="1">
 //!       <EDID>MyBook</EDID><REC>BOOK:FULL</REC><Source>The Book</Source><Dest>本</Dest>
+//!     </String>
+//!     <String List="0">
+//!       <EDID>MyMessage</EDID><REC id="1" idMax="2">MESG:ITXT</REC><Source>No</Source><Dest>いいえ</Dest>
 //!     </String>
 //!   </Content>
 //! </SSTXMLRessources>
 //! ```
-//! `Partial` is 1 for incomplete and 2 for locked translations.
+//! `Partial` is 1 for incomplete and 2 for locked translations. `REC`'s `id`
+//! is the 0-based occurrence of a field the record has several of (`idMax`:
+//! the last one). XML dictionaries carry no form id.
 
 use std::{fmt::Write as _, path::Path};
 
@@ -57,9 +62,6 @@ pub fn parse(text: &str, path: &Path) -> Result<(XmlParams, Vec<DictEntry>)> {
                             .map_err(|e| err(e.to_string()))?;
                         match a.key.as_ref() {
                             "List" => entry.list = v.parse().unwrap_or(0),
-                            // The form id without its master index (as xbolt reads
-                            // xTranslator's exports; not checked against xTranslator).
-                            "sID" => entry.form_id = u32::from_str_radix(&v, 16).unwrap_or(0) & 0x00FF_FFFF,
                             "Partial" => {
                                 entry.params = Params(match v.as_ref() {
                                     "1" => Params::INCOMPLETE,
@@ -71,6 +73,17 @@ pub fn parse(text: &str, path: &Path) -> Result<(XmlParams, Vec<DictEntry>)> {
                         }
                     }
                     cur = Some(entry);
+                } else if name == "REC"
+                    && let Some(entry) = cur.as_mut()
+                {
+                    for a in e.attributes().flatten() {
+                        if a.key.as_ref() == "id" {
+                            let v = a
+                                .normalized_value(XmlVersion::Implicit1_0)
+                                .map_err(|e| err(e.to_string()))?;
+                            entry.index = v.parse().unwrap_or(0);
+                        }
+                    }
                 }
                 stack.push(name);
                 buf_text.clear();
@@ -158,19 +171,19 @@ pub fn to_string(params: &XmlParams, entries: &[DictEntry]) -> String {
         } else {
             ""
         };
-        let sid = if e.form_id == 0 {
-            String::new()
-        } else {
-            format!(" sID=\"{:06X}\"", e.form_id & 0x00FF_FFFF)
-        };
-        let _ = write!(out, "    <String List=\"{}\"{sid}{partial}>", e.list);
+        let _ = write!(out, "    <String List=\"{}\"{partial}>", e.list);
         if let Some(edid) = &e.edid {
             let _ = write!(out, "<EDID>{}</EDID>", escape(edid));
         }
         if let (Some(r), Some(f)) = (e.record, e.field) {
             let _ = write!(
                 out,
-                "<REC>{}:{}</REC>",
+                "<REC{}>{}:{}</REC>",
+                if e.index > 0 {
+                    format!(" id=\"{}\"", e.index)
+                } else {
+                    String::new()
+                },
                 String::from_utf8_lossy(&r),
                 String::from_utf8_lossy(&f)
             );

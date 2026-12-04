@@ -37,6 +37,16 @@ studied from an installation and its files. No code is taken from it.
   - `.sst` dictionaries, versions 1 to 8: `xbolt_core::dict::sst`
   - XML dictionaries (`SSTXMLRessources`): `xbolt_core::dict::xml`
   - vocabulary caches (`SST2`): `xbolt_core::dict::vocabulary`
+- **String ids in dictionaries:**
+  - `.sst` pairs carry the form id as stored in the plugin (top byte: master
+    index), the record and field, the field's 0-based occurrence, and the
+    string table id.
+  - XML pairs carry no form id; they have the editor id (`<EDID>`) and the
+    occurrence as `<REC id="1" idMax="5">`.
+  - The 0-based reading of the occurrence was checked by importing `.sst`
+    files into the plugins they translated: it matches more strings than a
+    1-based one.
+  - "Import translation" matches by these (`xbolt_core::dict::import`).
 - **Statuses:** untranslated, translated, machine, partial ("to review"),
   validated, locked. They match xTranslator's flags.
 - **Heuristic translation:** fills untranslated strings from dictionary pairs
