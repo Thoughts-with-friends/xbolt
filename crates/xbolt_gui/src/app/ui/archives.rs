@@ -112,9 +112,8 @@ enum RowAction {
 impl App {
     /// The tools of the archive page, in the toolbar.
     pub(super) fn archive_toolbar(&mut self, ui: &mut egui::Ui) {
-        if ui.add(Button::new(self.i18n.t(K::OpenArchives)).ghost()).clicked() {
-            self.open_archive_dialog();
-        }
+        let file = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::File))).ghost());
+        egui::Popup::menu(&file).gap(4.0).show(|ui| self.archive_file_menu(ui));
         if ui
             .add(Button::new(self.i18n.t(K::PackArchive)).ghost())
             .on_hover_text(self.i18n.t(K::PackArchiveHover))
@@ -145,6 +144,34 @@ impl App {
             &mut self.archives.keep_folders,
             self.i18n.t(K::KeepFolders),
         ));
+    }
+
+    fn archive_file_menu(&mut self, ui: &mut egui::Ui) {
+        use super::title_bar::{RecentPick, recent_menu};
+        ui.set_min_width(200.0);
+        if ui.button(self.i18n.t(K::OpenArchives)).clicked() {
+            self.open_archive_dialog();
+        }
+        match recent_menu(ui, &self.i18n, K::RecentArchives, &self.s.recent_archives) {
+            Some(RecentPick::Clear) => self.s.recent_archives.clear(),
+            Some(RecentPick::Open(p)) if p.exists() => self.open_archives(vec![p]),
+            Some(RecentPick::Open(p)) => {
+                self.log(format!("{}: not found", p.display()));
+                self.s.recent_archives.retain(|x| std::path::Path::new(x) != p);
+            }
+            None => {}
+        }
+        ui.separator();
+        let idle = self.archives.task.is_none();
+        if ui
+            .add_enabled(
+                idle && !self.archives.open.is_empty(),
+                egui::Button::new(self.i18n.t(K::CloseAll)),
+            )
+            .clicked()
+        {
+            self.close_archive(None);
+        }
     }
 
     /// The open archives, left.

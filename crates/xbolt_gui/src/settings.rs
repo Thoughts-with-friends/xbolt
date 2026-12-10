@@ -370,6 +370,8 @@ pub(crate) struct Settings {
     local: Option<serde_json::Value>,
     /// Recently opened documents, newest first.
     pub recent_files: Vec<String>,
+    /// Recently opened archives (bsa/ba2), newest first.
+    pub recent_archives: Vec<String>,
     /// The tabs of the last session, and the current one.
     pub open_files: Vec<OpenFile>,
     pub current_file: usize,
@@ -417,6 +419,7 @@ impl Default for Settings {
             #[cfg(not(feature = "plamo"))]
             local: None,
             recent_files: Vec::new(),
+            recent_archives: Vec::new(),
             open_files: Vec::new(),
             current_file: 0,
             restore_tabs: true,
@@ -544,11 +547,12 @@ impl Settings {
 
     /// Puts `path` first in the recent files.
     pub(crate) fn add_recent(&mut self, path: &Path) {
-        const MAX: usize = 15;
-        let s = path.display().to_string();
-        self.recent_files.retain(|p| *p != s);
-        self.recent_files.insert(0, s);
-        self.recent_files.truncate(MAX);
+        push_recent(&mut self.recent_files, path);
+    }
+
+    /// Puts `path` first in the recent archives.
+    pub(crate) fn add_recent_archive(&mut self, path: &Path) {
+        push_recent(&mut self.recent_archives, path);
     }
 
     /// The selected translation service.
@@ -610,4 +614,13 @@ mod load_tests {
         (g.pos_x, g.pos_y, g.width, g.height) = (-32000.0, -32000.0, 160.0, 28.0);
         assert!(!g.usable());
     }
+}
+
+/// Puts `path` first in a recent list, at most 15 long.
+fn push_recent(list: &mut Vec<String>, path: &Path) {
+    const MAX: usize = 15;
+    let s = path.display().to_string();
+    list.retain(|p| *p != s);
+    list.insert(0, s);
+    list.truncate(MAX);
 }

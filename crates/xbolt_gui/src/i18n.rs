@@ -333,6 +333,7 @@ keys! {
     CollapseAll => "Collapse all",
     ExtractWithPaths => "Extract with folders",
     ExtractFilesOnly => "Extract files only",
+    RecentArchives => "Recent archives",
 }
 
 /// The loaded GUI translation.

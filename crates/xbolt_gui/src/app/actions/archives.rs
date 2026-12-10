@@ -341,6 +341,7 @@ impl App {
             Ok(a) => {
                 let n = a.files().count();
                 self.log(format!("{}: {} ({n})", self.t(K::Opened), path.display()));
+                self.s.add_recent_archive(path);
                 self.archives.open.push(Arc::new(a));
                 self.archives.rebuild();
             }

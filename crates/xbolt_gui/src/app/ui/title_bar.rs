@@ -231,32 +231,15 @@ impl App {
         {
             self.open_dialog();
         }
-        let recent = self.s.recent_files.clone();
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button(self.i18n.t(K::RecentFiles).to_owned(), |ui| {
-                ui.set_min_width(320.0);
-                let mut open = None;
-                for (i, f) in recent.iter().enumerate() {
-                    let path = std::path::Path::new(f);
-                    let label = format!("{}  {}", i + 1, crate::app::short_path(path));
-                    if ui.button(label).on_hover_text(f).clicked() {
-                        open = Some(path.to_path_buf());
-                    }
-                }
-                ui.separator();
-                if ui.button(self.i18n.t(K::Clear)).clicked() {
-                    self.s.recent_files.clear();
-                }
-                if let Some(p) = open {
-                    if p.exists() {
-                        self.open_paths(vec![p]);
-                    } else {
-                        self.log(format!("{}: not found", p.display()));
-                        self.s.recent_files.retain(|x| std::path::Path::new(x) != p);
-                    }
-                }
-            });
-        });
+        match recent_menu(ui, &self.i18n, K::RecentFiles, &self.s.recent_files) {
+            Some(RecentPick::Clear) => self.s.recent_files.clear(),
+            Some(RecentPick::Open(p)) if p.exists() => self.open_paths(vec![p]),
+            Some(RecentPick::Open(p)) => {
+                self.log(format!("{}: not found", p.display()));
+                self.s.recent_files.retain(|x| std::path::Path::new(x) != p);
+            }
+            None => {}
+        }
         ui.separator();
         if ui
             .add_enabled(has_doc, egui::Button::new(self.i18n.t(K::Save)).shortcut_text("Ctrl+S"))
@@ -395,4 +378,37 @@ impl App {
             self.clear_dictionary();
         }
     }
+}
+
+/// What was picked in a recent list's submenu.
+pub(super) enum RecentPick {
+    Open(std::path::PathBuf),
+    Clear,
+}
+
+/// A submenu of the recent paths `list`, titled `title`; off when empty.
+pub(super) fn recent_menu(
+    ui: &mut egui::Ui,
+    i18n: &crate::i18n::I18n,
+    title: K,
+    list: &[String],
+) -> Option<RecentPick> {
+    let mut pick = None;
+    ui.add_enabled_ui(!list.is_empty(), |ui| {
+        ui.menu_button(i18n.t(title).to_owned(), |ui| {
+            ui.set_min_width(320.0);
+            for (i, f) in list.iter().enumerate() {
+                let path = std::path::Path::new(f);
+                let label = format!("{}  {}", i + 1, crate::app::short_path(path));
+                if ui.button(label).on_hover_text(f).clicked() {
+                    pick = Some(RecentPick::Open(path.to_path_buf()));
+                }
+            }
+            ui.separator();
+            if ui.button(i18n.t(K::Clear)).clicked() {
+                pick = Some(RecentPick::Clear);
+            }
+        });
+    });
+    pick
 }
