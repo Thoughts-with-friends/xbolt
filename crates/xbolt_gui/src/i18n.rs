@@ -341,6 +341,7 @@ keys! {
     UiLangCustom => "Custom (JSON file)",
     UiLangCustomHover => "Export the template, translate its texts, and choose the file under Custom. Missing keys stay in English.",
     UiLangFile => "Translation file",
+    Writing => "Writing",
 }
 
 /// The loaded GUI translation.

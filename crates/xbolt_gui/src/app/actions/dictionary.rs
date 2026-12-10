@@ -11,7 +11,7 @@ use std::{
 
 use rayon::prelude::*;
 use xbolt_core::{
-    Game, Status,
+    Entry, Game, Status,
     dict::{
         Dictionary, Glossary, files_in,
         heuristic::HeuristicMatch,
@@ -42,6 +42,54 @@ pub(crate) enum HeuristicEvent {
     Finished {
         cancelled: bool,
     },
+}
+
+/// Entries translated per message of a dictionary job.
+const APPLY_CHUNK: usize = 2000;
+
+/// Progress of a dictionary job.
+pub(crate) enum ApplyEvent {
+    /// Entries of document `path` translated (`(index, before, after)`),
+    /// after `checked` more entries.
+    Done {
+        path: PathBuf,
+        changed: Vec<(usize, Entry, Entry)>,
+        checked: usize,
+    },
+    Finished {
+        cancelled: bool,
+    },
+}
+
+/// A document to apply the dictionary to, as it was when the job started.
+struct ApplyWork {
+    path: PathBuf,
+    dict: Arc<Dictionary>,
+    entries: Vec<Entry>,
+    replace: Vec<(String, String)>,
+}
+
+/// The dictionary applied in the background. Results are addressed by
+/// path, and taken only for entries not changed meanwhile.
+pub(crate) struct DictApplyJob {
+    rx: Receiver<ApplyEvent>,
+    cancel: Arc<AtomicBool>,
+    pub done: usize,
+    pub total: usize,
+    pub applied: usize,
+    /// All of it from opening files: told only when something was translated.
+    auto: bool,
+}
+
+/// The entries of `after` that differ from `before`, indexed from `base`.
+fn changed(before: &[Entry], after: &[Entry], base: usize) -> Vec<(usize, Entry, Entry)> {
+    before
+        .iter()
+        .zip(after)
+        .enumerate()
+        .filter(|(_, (b, a))| b != a)
+        .map(|(k, (b, a))| (base + k, b.clone(), a.clone()))
+        .collect()
 }
 
 /// A heuristic translation running in the background. Documents cannot be
@@ -186,41 +234,177 @@ impl App {
     }
 
     /// Translates the current document, or all (`all`), from every file of
-    /// the dictionary of its mode, matched as the toolbar says.
+    /// the dictionary of its mode, matched as the toolbar says: in the
+    /// background, with progress.
     pub(crate) fn apply_dictionary(&mut self, all: bool) {
-        use xbolt_core::dict::import::{ImportMode, ImportOptions, import};
-        let mode = self.s.apply_match;
-        let mut n = 0;
-        for i in 0..self.docs.len() {
-            if !(all || i == self.cur) {
-                continue;
-            }
-            if mode == ImportMode::StringsOnly {
-                n += self.apply_dictionary_to(i);
-            } else if let Some(d) = self.docs.get_mut(i)
-                && let Some(dict) = self.dicts.get(&d.game)
-            {
-                let opts = ImportOptions {
-                    mode,
-                    overwrite: self.s.overwrite,
-                    reset: false,
-                };
-                n += import(&mut d.entries, dict.entries(), opts).applied;
-            }
-        }
-        self.generation += 1;
-        self.notify(format!("{}: {n} {}", self.t(K::ApplyDictionary), self.t(K::Applied)));
+        let paths: Vec<PathBuf> = self
+            .docs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| all || *i == self.cur)
+            .map(|(_, d)| d.path.clone())
+            .collect();
+        self.queue_dict_apply(paths, false);
     }
 
-    /// Applies its mode's dictionary to document `i`: the strings translated.
-    fn apply_dictionary_to(&mut self, i: usize) -> usize {
-        let Some(d) = self.docs.get_mut(i) else { return 0 };
-        let Some(dict) = self.dicts.get(&d.game) else { return 0 };
-        let adapt = Adapt {
-            tags: dict.learn_tags(d.entries.iter().map(|e| (e.source.as_str(), e.record))),
-            replace: self.s.game(d.game).replacements,
-        };
-        dict.apply(&mut d.entries, self.s.overwrite, &adapt)
+    /// Applies the dictionary to the documents `paths` after those queued.
+    /// `auto`: on opening, told only when something was translated.
+    fn queue_dict_apply(&mut self, paths: Vec<PathBuf>, auto: bool) {
+        for p in paths {
+            if !self.dict_apply_queue.iter().any(|(q, _)| *q == p) {
+                self.dict_apply_queue.push((p, auto));
+            }
+        }
+        self.start_dict_apply();
+    }
+
+    /// Starts a job of the queued documents, unless one is running.
+    fn start_dict_apply(&mut self) {
+        use xbolt_core::dict::import::ImportMode;
+        if self.dict_apply.is_some() || self.dict_apply_queue.is_empty() {
+            return;
+        }
+        let queue = std::mem::take(&mut self.dict_apply_queue);
+        let auto = queue.iter().all(|(_, a)| *a);
+        let mut work = Vec::new();
+        for (path, _) in queue {
+            let Some(d) = self.docs.iter().find(|d| d.path == path) else {
+                continue;
+            };
+            let Some(dict) = self.dicts.get(&d.game).filter(|d| !d.is_empty()) else {
+                continue;
+            };
+            work.push(ApplyWork {
+                path,
+                dict: dict.clone(),
+                entries: d.entries.clone(),
+                replace: self.s.game(d.game).replacements,
+            });
+        }
+        let total: usize = work.iter().map(|w| w.entries.len()).sum();
+        if total == 0 {
+            if !auto {
+                let msg = format!("{}: {}", self.t(K::ApplyDictionary), self.t(K::NoDictionaryLoaded));
+                self.tell(msg);
+            }
+            return;
+        }
+        let (tx, rx) = channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.dict_apply = Some(DictApplyJob {
+            rx,
+            cancel: cancel.clone(),
+            done: 0,
+            total,
+            applied: 0,
+            auto,
+        });
+        let ctx = self.ctx.clone();
+        let mode = self.s.apply_match;
+        let overwrite = self.s.overwrite;
+        std::thread::spawn(move || {
+            let send = |e| {
+                let _ = tx.send(e);
+                ctx.request_repaint();
+            };
+            for w in work {
+                let mut after = w.entries.clone();
+                let mut base = 0;
+                if mode == ImportMode::StringsOnly {
+                    let adapt = Adapt {
+                        tags: w
+                            .dict
+                            .learn_tags(w.entries.iter().map(|e| (e.source.as_str(), e.record))),
+                        replace: w.replace,
+                    };
+                    for chunk in after.chunks_mut(APPLY_CHUNK) {
+                        if cancel.load(Ordering::Relaxed) {
+                            send(ApplyEvent::Finished { cancelled: true });
+                            return;
+                        }
+                        w.dict.apply(chunk, overwrite, &adapt);
+                        send(ApplyEvent::Done {
+                            path: w.path.clone(),
+                            changed: changed(&w.entries[base..], chunk, base),
+                            checked: chunk.len(),
+                        });
+                        base += chunk.len();
+                    }
+                } else {
+                    // By form id / editor id: matched over the whole document.
+                    use xbolt_core::dict::import::{ImportOptions, import};
+                    let opts = ImportOptions {
+                        mode,
+                        overwrite,
+                        reset: false,
+                    };
+                    import(&mut after, w.dict.entries(), opts);
+                    send(ApplyEvent::Done {
+                        path: w.path.clone(),
+                        changed: changed(&w.entries, &after, 0),
+                        checked: after.len(),
+                    });
+                }
+            }
+            send(ApplyEvent::Finished { cancelled: false });
+        });
+    }
+
+    pub(crate) fn cancel_dict_apply(&mut self) {
+        if let Some(j) = &self.dict_apply {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+        self.dict_apply_queue.clear();
+    }
+
+    /// Takes the translations of the dictionary job, where the entries are
+    /// still as they were when it started.
+    pub(crate) fn poll_dict_apply(&mut self) {
+        let Some(j) = &mut self.dict_apply else { return };
+        let mut finished = None;
+        while let Ok(ev) = j.rx.try_recv() {
+            match ev {
+                ApplyEvent::Done { path, changed, checked } => {
+                    j.done += checked;
+                    if let Some(d) = self.docs.iter_mut().find(|d| d.path == path) {
+                        for (k, before, after) in changed {
+                            if let Some(e) = d.entries.get_mut(k)
+                                && *e == before
+                            {
+                                *e = after;
+                                j.applied += 1;
+                            }
+                        }
+                    }
+                    self.generation += 1;
+                }
+                ApplyEvent::Finished { cancelled } => finished = Some(cancelled),
+            }
+        }
+        if let Some(cancelled) = finished
+            && let Some(j) = self.dict_apply.take()
+        {
+            if !(j.auto && j.applied == 0 && !cancelled) {
+                let label = if cancelled { self.t(K::Cancel) } else { self.t(K::Done) };
+                let msg = format!(
+                    "{} — {label}: {} {}",
+                    self.t(K::ApplyDictionary),
+                    j.applied,
+                    self.t(K::Applied)
+                );
+                self.tell(msg);
+            }
+            self.start_dict_apply();
+        }
+    }
+
+    /// Shows `msg` as a notice on the translation page, else only logs it.
+    fn tell(&mut self, msg: String) {
+        if self.s.page == crate::settings::Page::Translate {
+            self.notify(msg);
+        } else {
+            self.log(msg);
+        }
     }
 
     /// A file was just opened: applies the dictionary to it, now or when its
@@ -233,7 +417,7 @@ impl App {
             return;
         };
         if self.dicts.get(&self.docs[i].game).is_some_and(|d| !d.is_empty()) {
-            self.auto_applied(i);
+            self.queue_dict_apply(vec![path], true);
         } else if !self.auto_apply.contains(&path) {
             self.auto_apply.push(path);
         }
@@ -242,26 +426,15 @@ impl App {
     /// The dictionary of `game` was loaded: applies it to the files waiting for it.
     pub(crate) fn auto_apply_waiting(&mut self, game: Game) {
         let waiting = std::mem::take(&mut self.auto_apply);
+        let mut ready = Vec::new();
         for path in waiting {
-            match self.docs.iter().position(|d| d.path == path) {
-                Some(i) if self.docs[i].game == game => self.auto_applied(i),
+            match self.docs.iter().find(|d| d.path == path) {
+                Some(d) if d.game == game => ready.push(path),
                 Some(_) => self.auto_apply.push(path),
                 None => {}
             }
         }
-    }
-
-    fn auto_applied(&mut self, i: usize) {
-        let n = self.apply_dictionary_to(i);
-        self.generation += 1;
-        if n > 0 {
-            let name = self.docs[i].name();
-            self.notify(format!(
-                "{}: {name} — {n} {}",
-                self.t(K::ApplyDictionary),
-                self.t(K::Applied)
-            ));
-        }
+        self.queue_dict_apply(ready, true);
     }
 
     /// Translates untranslated strings from pairs differing in numbers only,

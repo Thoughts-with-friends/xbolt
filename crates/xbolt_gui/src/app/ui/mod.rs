@@ -26,6 +26,7 @@ impl App {
         self.title_bar(ui);
         match self.s.page {
             crate::settings::Page::Translate => {
+                self.start_translate();
                 self.status_bar(ui);
                 self.sidebar(ui);
                 self.inspector(ui);

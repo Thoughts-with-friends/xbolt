@@ -16,6 +16,6 @@ pub(crate) use self::local_model::{LocalModel, human_size, is_downloaded, local_
 pub(crate) use self::{
     archive_preview::Preview,
     archives::{ArchiveSort, Archives, DragOut, FolderNode, is_archive},
-    dictionary::{HeuristicJob, Suggestion},
+    dictionary::{DictApplyJob, HeuristicJob, Suggestion},
     games::Imported,
 };

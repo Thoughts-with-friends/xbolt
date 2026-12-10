@@ -26,6 +26,10 @@ impl App {
         if !archives.is_empty() {
             self.open_archives(archives);
         }
+        if !paths.is_empty() {
+            self.s.page = crate::settings::Page::Translate;
+            self.start_translate();
+        }
         for p in paths {
             if p.is_dir() {
                 self.load_dictionary(game, DictSource::Dir(p), false);
@@ -143,54 +147,54 @@ impl App {
                 None => return,
             }
         }
-        let r = self.write_doc(i, &out);
-        let _ = self.tx.send(Msg::Saved(r));
-        self.busy += 1;
+        self.write_doc(i, out);
     }
 
-    /// Writes document `i` to `out`, after the backup of the settings. Files
-    /// written before in this session are not backed up again: they hold
-    /// xbolt's output, not the user's original.
-    fn write_doc(&mut self, i: usize, out: &std::path::Path) -> Result<Vec<PathBuf>, String> {
-        let doc = &self.docs[i];
+    /// Writes document `i` to `out` in the background (a big plugin takes
+    /// seconds), after the backup of the settings. Files written before in
+    /// this session are not backed up again: they hold xbolt's output, not
+    /// the user's original.
+    fn write_doc(&mut self, i: usize, out: PathBuf) {
+        let Some(doc) = self.docs.get(i) else { return };
+        // A copy: the document can be edited while it is written.
+        let doc = doc.clone();
+        let name = doc.name();
         let dest = self.s.game(doc.game).dest_lang;
-        // Saving reads the whole document: do it here (it is fast) to avoid cloning it.
-        let mut r = doc
-            .save_skipping(out, &dest, &self.s.backup, &self.written)
-            .map_err(|e| e.to_string())?;
+        let backup = self.s.backup.clone();
+        let written = self.written.clone();
         // The game reads `<mod>_<language>.txt` of its language: also the
         // source's, when asked (a game run in English, with a translation).
-        if self.s.mcm_overwrite_source && doc.kind == DocKind::Text(TextKind::Mcm) && out != doc.path {
-            let over = doc
-                .save_skipping(&doc.path, &dest, &self.s.backup, &self.written)
-                .map_err(|e| e.to_string())?;
-            r.written.extend(over.written);
-            r.backups.extend(over.backups);
-        }
-        for b in &r.backups {
-            self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
-        }
-        self.written.extend(r.written.iter().cloned());
-        Ok(r.written)
+        let over = self.s.mcm_overwrite_source && doc.kind == DocKind::Text(TextKind::Mcm) && out != doc.path;
+        self.saving.push(name.clone());
+        self.busy += 1;
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let save = || {
+                let mut r = doc
+                    .save_skipping(&out, &dest, &backup, &written)
+                    .map_err(|e| e.to_string())?;
+                if over {
+                    let o = doc
+                        .save_skipping(&doc.path, &dest, &backup, &written)
+                        .map_err(|e| e.to_string())?;
+                    r.written.extend(o.written);
+                    r.backups.extend(o.backups);
+                }
+                Ok(r)
+            };
+            let _ = tx.send(Msg::Saved(name, save()));
+            ctx.request_repaint();
+        });
     }
 
     /// Saves every document to its default output.
     pub(crate) fn save_all(&mut self) {
-        let mut saved = 0;
         for i in 0..self.docs.len() {
             let doc = &self.docs[i];
             let out = doc.default_output(&self.s.game(doc.game).dest_lang);
-            match self.write_doc(i, &out) {
-                Ok(paths) => {
-                    for p in paths {
-                        self.log(format!("{}: {}", self.t(K::Saved), p.display()));
-                    }
-                    saved += 1;
-                }
-                Err(e) => self.log(e),
-            }
+            self.write_doc(i, out);
         }
-        self.notify(format!("{}: {saved}/{}", self.t(K::SaveAll), self.docs.len()));
     }
 
     /// The pairs of document `i` as an xTranslator dictionary (`.xml` or

@@ -218,7 +218,7 @@ impl App {
                         if j.failed > 0 {
                             ui.label(RichText::new(format!("✗ {}", j.failed)).size(11.5).color(p.danger));
                         }
-                    } else if self.busy > 0 {
+                    } else if self.busy > self.saving.len() {
                         ui.spinner();
                     }
                     let mut cancel = false;
@@ -241,7 +241,37 @@ impl App {
                     if cancel {
                         self.cancel_heuristic();
                     }
+                    let mut cancel = false;
+                    if let Some(j) = &self.dict_apply {
+                        widgets::vsep(ui, 12.0);
+                        #[expect(clippy::cast_precision_loss, reason = "progress display")]
+                        let frac = if j.total == 0 {
+                            0.0
+                        } else {
+                            j.done as f32 / j.total as f32
+                        };
+                        ui.label(small(self.i18n.t(K::ApplyDictionary).to_owned()));
+                        widgets::progress(ui, frac, 120.0);
+                        ui.label(small(format!("{}/{} (+{})", j.done, j.total, j.applied)));
+                        cancel = ui
+                            .add(crate::glass::Button::new("✕").small().ghost())
+                            .on_hover_text(self.i18n.t(K::Cancel))
+                            .clicked();
+                    }
+                    if cancel {
+                        self.cancel_dict_apply();
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Right to left: the last added is leftmost.
+                        if !self.saving.is_empty() {
+                            ui.label(small(format!(
+                                "{}: {}",
+                                self.i18n.t(K::Writing),
+                                self.saving.join(", ")
+                            )));
+                            ui.spinner();
+                            widgets::vsep(ui, 12.0);
+                        }
                         ui.label(small(format!(
                             "{}: {} {}",
                             self.i18n.t(K::Dictionary),

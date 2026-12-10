@@ -311,5 +311,6 @@
   "vocabulary_hover": "ゲーム本体の Strings を 1 行に 1 つ、ファイル名の前半で書きます（Skyrim_english.STRINGS なら Skyrim）。",
   "warning": "警告",
   "window": "ウィンドウ",
-  "window_controls": "ウィンドウボタン"
+  "window_controls": "ウィンドウボタン",
+  "writing": "書き込み中"
 }

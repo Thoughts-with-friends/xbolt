@@ -44,6 +44,7 @@ impl DocKind {
     }
 }
 
+#[derive(Clone)]
 enum Backend {
     Plugin {
         plugin: Box<Plugin>,
@@ -85,6 +86,7 @@ pub enum FixedEncoding {
 }
 
 /// A file being translated.
+#[derive(Clone)]
 pub struct Document {
     pub path: PathBuf,
     pub kind: DocKind,

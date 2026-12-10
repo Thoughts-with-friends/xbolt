@@ -49,7 +49,8 @@ enum Msg {
         game: Game,
         lines: Vec<String>,
     },
-    Saved(Result<Vec<PathBuf>, String>),
+    /// Document `name` was written: its files and backups.
+    Saved(String, Result<xbolt_core::SaveReport, String>),
     /// An archive was read, for the archive page.
     ArchiveOpened(PathBuf, Result<xbolt_bsa::Archive, String>),
     /// Archive work finished: the notice, and the errors.
@@ -135,6 +136,8 @@ pub(crate) struct App {
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     busy: usize,
+    /// Names of the documents being written.
+    saving: Vec<String>,
 
     docs: Vec<Document>,
     cur: usize,
@@ -157,6 +160,11 @@ pub(crate) struct App {
     /// Files saves of this session wrote: not backed up again.
     written: std::collections::HashSet<PathBuf>,
     heuristic: Option<actions::HeuristicJob>,
+    dict_apply: Option<actions::DictApplyJob>,
+    /// Documents waiting for the dictionary job (path, applied on opening).
+    dict_apply_queue: Vec<(PathBuf, bool)>,
+    /// The translation page was shown: its dictionaries, model and tabs are loaded.
+    translate_started: bool,
 
     filter: String,
     status_filter: Option<Status>,
@@ -228,6 +236,7 @@ impl App {
             tx,
             rx,
             busy: 0,
+            saving: Vec::new(),
             docs: Vec::new(),
             cur: 0,
             dicts: std::collections::BTreeMap::new(),
@@ -241,6 +250,9 @@ impl App {
             job: None,
             written: std::collections::HashSet::new(),
             heuristic: None,
+            dict_apply: None,
+            dict_apply_queue: Vec::new(),
+            translate_started: false,
             filter: String::new(),
             status_filter: None,
             only_translatable: false,
@@ -302,14 +314,26 @@ impl App {
             app.ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(g.maximized));
         }
         app.settings_game = app.s.game;
-        app.ensure_dict(app.s.game);
-        #[cfg(feature = "plamo")]
-        app.autoload_model();
-        app.restore_tabs();
+        // On the archive page nothing of translation is loaded until it is needed.
+        if app.s.page == crate::settings::Page::Translate {
+            app.start_translate();
+        }
         // Files given on the command line (or dropped on the executable).
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         app.open_paths(args);
         app
+    }
+
+    /// Loads what the translation page needs, once: the dictionary of the
+    /// mode, the local model, the tabs of the last session.
+    pub(crate) fn start_translate(&mut self) {
+        if std::mem::replace(&mut self.translate_started, true) {
+            return;
+        }
+        self.ensure_dict(self.s.game);
+        #[cfg(feature = "plamo")]
+        self.autoload_model();
+        self.restore_tabs();
     }
 
     pub(crate) fn t(&self, k: K) -> &str {
@@ -374,8 +398,11 @@ impl App {
             self.s.log_window = g.clone();
         }
         self.s.show_log = self.show_log.load(Ordering::Relaxed);
-        self.s.open_files = self.open_files();
-        self.s.current_file = self.cur;
+        // Tabs never restored (the archive page only) are kept as they were.
+        if self.translate_started {
+            self.s.open_files = self.open_files();
+            self.s.current_file = self.cur;
+        }
         if let Err(e) = self.s.save() {
             self.log(e);
         }
@@ -413,7 +440,12 @@ impl eframe::App for App {
         if self.s.display.custom_title_bar {
             chrome::resize_edges(ui, rect);
         }
-        if self.job.is_some() || self.heuristic.is_some() || self.busy > 0 || self.archives.task.is_some() {
+        if self.job.is_some()
+            || self.heuristic.is_some()
+            || self.dict_apply.is_some()
+            || self.busy > 0
+            || self.archives.task.is_some()
+        {
             self.ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }

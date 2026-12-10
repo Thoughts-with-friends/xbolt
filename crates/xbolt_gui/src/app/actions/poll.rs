@@ -34,7 +34,7 @@ impl App {
                     self.generation += 1;
                     self.auto_apply_dictionary(path);
                 }
-                Msg::Opened(Err(e)) | Msg::Saved(Err(e)) | Msg::Reopened(_, Err(e)) => self.log(e),
+                Msg::Opened(Err(e)) | Msg::Reopened(_, Err(e)) => self.log(e),
                 Msg::Restored(docs, current) => {
                     // Files opened meanwhile (command line) stay after the restored ones.
                     let mut restored = Vec::new();
@@ -112,9 +112,21 @@ impl App {
                     }
                     self.reload_dict(game);
                 }
-                Msg::Saved(Ok(paths)) => {
-                    let list: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
-                    self.notify(format!("{}: {}", self.t(K::Saved), list.join("\n")));
+                Msg::Saved(name, r) => {
+                    if let Some(k) = self.saving.iter().position(|n| *n == name) {
+                        self.saving.remove(k);
+                    }
+                    match r {
+                        Ok(r) => {
+                            for b in &r.backups {
+                                self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
+                            }
+                            self.written.extend(r.written.iter().cloned());
+                            let list: Vec<String> = r.written.iter().map(|p| p.display().to_string()).collect();
+                            self.notify(format!("{}: {}", self.t(K::Saved), list.join("\n")));
+                        }
+                        Err(e) => self.notify(format!("{name}: {e}")),
+                    }
                 }
                 Msg::Models(i, Ok(m)) => {
                     self.log(format!("{}: {}", self.t(K::ListModels), m.len()));
@@ -134,6 +146,7 @@ impl App {
         #[cfg(feature = "plamo")]
         self.poll_local();
         self.poll_heuristic();
+        self.poll_dict_apply();
 
         let mut finished = None;
         if let Some(job) = &mut self.job {
