@@ -12,7 +12,9 @@ macro_rules! keys {
         /// A text of the GUI.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub(crate) enum K { $($key,)* }
+        pub(crate) enum K {
+            $(#[doc = $en]$key,)*
+        }
 
         impl K {
             pub(crate) const ALL: &[Self] = &[$(Self::$key,)*];

@@ -182,8 +182,11 @@ pub(crate) struct LocalModelSettings {
     pub repo: String,
     /// Hugging Face token, for gated repositories.
     pub hf_token: String,
-    /// The selected model file.
+    /// The selected model file (any `.gguf`, typed or picked).
     pub model: String,
+    /// Other folders of GGUF files listed with the downloaded ones (another
+    /// app's models, to share them).
+    pub model_dirs: Vec<String>,
     pub ctx_size: u32,
     /// Layers offloaded to the GPU (`-ngl`).
     pub gpu_layers: i32,
@@ -198,6 +201,7 @@ impl Default for LocalModelSettings {
             repo: String::new(),
             hf_token: String::new(),
             model: String::new(),
+            model_dirs: Vec::new(),
             ctx_size: 4096,
             gpu_layers: 99,
             autoload: false,

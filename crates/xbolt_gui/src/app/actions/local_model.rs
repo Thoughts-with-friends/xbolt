@@ -52,16 +52,43 @@ pub(crate) fn is_downloaded(file: &ModelFile) -> bool {
     crate::paths::models_dir().join(file.file_name()).is_file()
 }
 
-/// The downloaded models (`.gguf` files of [`models_dir`](crate::paths::models_dir)).
-pub(crate) fn local_models() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(crate::paths::models_dir())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gguf")))
-        .collect();
+/// The models folder of plamo-translate-desktop, if it is installed: its
+/// downloads are listed too.
+pub(crate) fn plamo_desktop_dir() -> Option<PathBuf> {
+    let d = dirs::data_local_dir()?.join("plamo-translate-desktop/data/models");
+    d.is_dir().then_some(d)
+}
+
+/// The folders whose models are listed: the downloads, plamo-translate-desktop's,
+/// and those of the settings.
+pub(crate) fn model_dirs(extra: &[String]) -> Vec<PathBuf> {
+    let mut dirs = vec![crate::paths::models_dir()];
+    dirs.extend(plamo_desktop_dir());
+    dirs.extend(extra.iter().map(|d| PathBuf::from(d.trim())).filter(|d| !d.as_os_str().is_empty()));
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| seen.insert(std::fs::canonicalize(d).unwrap_or_else(|_| d.clone())));
+    dirs
+}
+
+/// The `.gguf` files of [`model_dirs`] (subfolders too: some apps keep one
+/// folder per model).
+pub(crate) fn local_models(extra: &[String]) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    for d in model_dirs(extra) {
+        let mut stack = vec![d];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gguf")) {
+                    v.push(p);
+                }
+            }
+        }
+    }
     v.sort();
+    v.dedup();
     v
 }
 
