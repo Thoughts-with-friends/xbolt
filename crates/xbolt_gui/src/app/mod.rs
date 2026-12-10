@@ -176,6 +176,8 @@ pub(crate) struct App {
     show_log: Arc<AtomicBool>,
     log_window: Arc<RwLock<WindowGeometry>>,
     show_settings: bool,
+    /// The find and replace window.
+    replace: ui::replace::Replace,
     settings_tab: ui::settings::Tab,
     theme_editor: Option<ui::settings::ThemeEditor>,
     models: std::collections::HashMap<usize, Vec<String>>,
@@ -249,6 +251,7 @@ impl App {
             show_log,
             log_window,
             show_settings: false,
+            replace: ui::replace::Replace::default(),
             settings_tab: ui::settings::Tab::default(),
             theme_editor: None,
             models: std::collections::HashMap::new(),
@@ -329,15 +332,19 @@ impl App {
         });
     }
 
-    /// Ctrl+O opens, Ctrl+S saves.
+    /// Ctrl+O opens, Ctrl+S saves, Ctrl+H finds and replaces.
     fn shortcuts(&mut self) {
         use egui::{Key, KeyboardShortcut, Modifiers};
-        let (open, save) = self.ctx.input_mut(|i| {
+        let (open, save, replace) = self.ctx.input_mut(|i| {
             (
                 i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::O)),
                 i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::S)),
+                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::H)),
             )
         });
+        if replace && !self.docs.is_empty() {
+            self.open_replace();
+        }
         if open {
             self.open_dialog();
         }

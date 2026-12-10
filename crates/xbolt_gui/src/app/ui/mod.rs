@@ -10,6 +10,7 @@ mod inspector;
 #[cfg(feature = "plamo")]
 mod local_model;
 mod log_window;
+pub(super) mod replace;
 pub(super) mod settings;
 mod sidebar;
 mod status_bar;
@@ -29,6 +30,7 @@ impl App {
         self.settings_window();
         self.theme_editor_window();
         self.log_window();
+        self.replace_window();
         #[cfg(feature = "plamo")]
         self.local_model_window();
         self.toast();

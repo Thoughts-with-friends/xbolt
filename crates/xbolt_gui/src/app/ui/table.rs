@@ -10,7 +10,7 @@ use xbolt_core::Status;
 
 use crate::{
     app::{App, match_color, one_line, status_color, status_key},
-    glass::{Palette, Switch, widgets},
+    glass::{Button, Palette, Switch, widgets},
     i18n::K,
     settings::SortKey,
 };
@@ -63,6 +63,13 @@ impl App {
                     ));
                     ui.add_space(4.0);
                     self.sort_combo(ui);
+                    if ui
+                        .add(Button::new(self.i18n.t(K::Replace)).small())
+                        .on_hover_text("Ctrl+H")
+                        .clicked()
+                    {
+                        self.open_replace();
+                    }
                 });
             });
         self.table(ui, &p);

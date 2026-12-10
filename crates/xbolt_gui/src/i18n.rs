@@ -276,6 +276,19 @@ keys! {
     DictSelectionHover => "Only ticked dictionary files are used. Unticked ones are remembered per mode.",
     DictOtherLanguage => "other languages: not loaded",
     DictUnused => "not used",
+    Replace => "Replace",
+    Find => "Find",
+    ReplaceWith => "Replace with",
+    ReplaceWithHover => "With regex: $1, ${name} insert the groups of the match ($$: a dollar sign).",
+    UseRegex => "Regex",
+    MatchCase => "Match case",
+    ReplaceIn => "In",
+    ReplaceShown => "Shown",
+    ReplaceSelected => "Selected",
+    ReplaceMatches => "strings match",
+    ReplaceAll => "Replace all",
+    ReplaceAllHover => "Replaces in the translations. Locked and validated strings are left as they are.",
+    ReplaceSkippedLocked => "locked or validated, left",
 }
 
 /// The loaded GUI translation.
