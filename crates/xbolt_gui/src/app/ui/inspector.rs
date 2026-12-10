@@ -223,7 +223,7 @@ impl App {
 fn text_box<R>(ui: &mut egui::Ui, id: &str, max_height: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.scope(|ui| {
         ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-        ui.spacing_mut().scroll.bar_width = 8.0;
+        ui.spacing_mut().scroll.bar_width = 12.0;
         // A solid handle is painted with the widgets' `bg_fill`, the same in
         // every state in the glass themes: give it one per state (only
         // `bg_fill` changes, which the frameless text field does not use).

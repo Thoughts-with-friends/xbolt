@@ -379,8 +379,13 @@ impl Palette {
         sp.menu_margin = Margin::same(6);
         sp.window_margin = Margin::same(14);
         sp.combo_width = 160.0;
-        sp.scroll.bar_width = 6.0;
+        // The hit area of a scroll bar is `bar_width` wide: keep it wide enough to grab,
+        // and draw it thin until hovered.
         sp.scroll.floating = true;
+        sp.scroll.bar_width = 14.0;
+        sp.scroll.floating_width = 4.0;
+        sp.scroll.handle_min_length = 24.0;
+        sp.scroll.dormant_handle_opacity = 0.5;
 
         s.text_styles = [
             (TextStyle::Heading, FontId::proportional(17.0)),
