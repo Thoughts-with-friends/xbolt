@@ -71,15 +71,28 @@ impl App {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        use crate::settings::Page;
         ui.spacing_mut().item_spacing.x = 6.0;
-        let file = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::File))).ghost());
-        egui::Popup::menu(&file).gap(4.0).show(|ui| self.file_menu(ui));
-        let dict = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::Dictionary))).ghost());
-        egui::Popup::menu(&dict).gap(4.0).show(|ui| self.dictionary_menu(ui));
+        // The pages: translation, and archives apart from it.
+        let pages = [Page::Translate, Page::Archives];
+        let labels = [self.i18n.t(K::TranslatePage), self.i18n.t(K::ArchivesPage)];
+        let mut i = pages.iter().position(|p| *p == self.s.page).unwrap_or(0);
+        widgets::segmented(ui, "page", &mut i, &labels, true);
+        self.s.page = pages[i];
         widgets::vsep(ui, 18.0);
-        self.mode_combo(ui);
-        widgets::vsep(ui, 18.0);
-        self.apply_tools(ui);
+        let translate = self.s.page == Page::Translate;
+        if translate {
+            let file = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::File))).ghost());
+            egui::Popup::menu(&file).gap(4.0).show(|ui| self.file_menu(ui));
+            let dict = ui.add(Button::new(format!("{} ▾", self.i18n.t(K::Dictionary))).ghost());
+            egui::Popup::menu(&dict).gap(4.0).show(|ui| self.dictionary_menu(ui));
+            widgets::vsep(ui, 18.0);
+            self.mode_combo(ui);
+            widgets::vsep(ui, 18.0);
+            self.apply_tools(ui);
+        } else {
+            self.archive_toolbar(ui);
+        }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Right to left: the last added is leftmost.
@@ -100,6 +113,9 @@ impl App {
                 self.settings_game = self.game();
             }
             widgets::vsep(ui, 18.0);
+            if !translate {
+                return;
+            }
 
             match &self.job {
                 Some(j) if j.cancelling => {

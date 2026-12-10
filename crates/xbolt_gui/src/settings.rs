@@ -279,6 +279,17 @@ pub(crate) fn cache_dir(game: Game) -> PathBuf {
     game_dir(game).join("Cache")
 }
 
+/// The page the main window shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Page {
+    /// Translating files.
+    #[default]
+    Translate,
+    /// Browsing, extracting and packing `.bsa`/`.ba2` archives.
+    Archives,
+}
+
 /// What the table is sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum SortKey {
@@ -331,6 +342,8 @@ pub(crate) struct OpenFile {
 pub(crate) struct Settings {
     /// The mode of files opened next.
     pub game: Game,
+    /// The page shown.
+    pub page: Page,
     pub games: BTreeMap<Game, GameSettings>,
     pub display: DisplaySettings,
     pub providers: Vec<ProviderConfig>,
@@ -382,6 +395,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             game: Game::default(),
+            page: Page::default(),
             games: BTreeMap::new(),
             display: DisplaySettings::default(),
             providers: ProviderConfig::presets(),

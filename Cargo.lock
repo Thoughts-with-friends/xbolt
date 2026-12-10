@@ -4645,6 +4645,7 @@ dependencies = [
  "tokio-util",
  "window-vibrancy",
  "winresource",
+ "xbolt_bsa",
  "xbolt_core",
  "xbolt_plamo",
  "xbolt_translate",

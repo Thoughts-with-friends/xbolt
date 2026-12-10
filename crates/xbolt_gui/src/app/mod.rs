@@ -50,6 +50,10 @@ enum Msg {
         lines: Vec<String>,
     },
     Saved(Result<Vec<PathBuf>, String>),
+    /// An archive was read, for the archive page.
+    ArchiveOpened(PathBuf, Result<xbolt_bsa::Archive, String>),
+    /// Archive work finished: the notice, and the errors.
+    ArchiveDone(String, Vec<String>),
     Models(usize, Result<Vec<String>, String>),
     #[cfg(feature = "plamo")]
     HfFiles(Result<Vec<xbolt_plamo::catalog::ModelFile>, String>),
@@ -176,6 +180,8 @@ pub(crate) struct App {
     show_log: Arc<AtomicBool>,
     log_window: Arc<RwLock<WindowGeometry>>,
     show_settings: bool,
+    /// The archive page.
+    archives: actions::Archives,
     /// The find and replace window.
     replace: ui::replace::Replace,
     settings_tab: ui::settings::Tab,
@@ -252,6 +258,7 @@ impl App {
             log_window,
             show_settings: false,
             replace: ui::replace::Replace::default(),
+            archives: actions::Archives::new(),
             settings_tab: ui::settings::Tab::default(),
             theme_editor: None,
             models: std::collections::HashMap::new(),
@@ -405,7 +412,7 @@ impl eframe::App for App {
         if self.s.display.custom_title_bar {
             chrome::resize_edges(ui, rect);
         }
-        if self.job.is_some() || self.heuristic.is_some() || self.busy > 0 {
+        if self.job.is_some() || self.heuristic.is_some() || self.busy > 0 || self.archives.task.is_some() {
             self.ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }

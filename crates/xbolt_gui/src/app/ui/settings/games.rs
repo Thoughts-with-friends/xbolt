@@ -273,11 +273,7 @@ impl App {
 /// Where the data folder is (portable or the user's), each mode's folder
 /// with a button to open it; returns the mode to move it to, when another
 /// is picked.
-fn data_folder_ui(
-    ui: &mut egui::Ui,
-    i18n: &crate::i18n::I18n,
-    errors: &mut Vec<String>,
-) -> Option<crate::paths::Mode> {
+fn data_folder_ui(ui: &mut egui::Ui, i18n: &crate::i18n::I18n, errors: &mut Vec<String>) -> Option<crate::paths::Mode> {
     use crate::paths::{Mode, dir_of, mode};
     widgets::section_title(ui, i18n.t(K::Storage));
     let modes = [Mode::Portable, Mode::User];

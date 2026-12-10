@@ -103,6 +103,8 @@ impl App {
                     ));
                 }
                 Msg::Imported(r) => self.imported(r),
+                Msg::ArchiveOpened(path, r) => self.archive_opened(&path, r),
+                Msg::ArchiveDone(msg, errors) => self.archive_done(msg, errors),
                 Msg::VocabularyBuilt { game, lines } => {
                     self.vocab_building = false;
                     for l in lines {

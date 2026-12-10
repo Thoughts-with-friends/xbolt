@@ -377,7 +377,7 @@ impl App {
 
 /// The modifiers held when the mouse button was released (a key may be
 /// released in the same frame, before it is processed).
-fn click_modifiers(ctx: &egui::Context) -> egui::Modifiers {
+pub(super) fn click_modifiers(ctx: &egui::Context) -> egui::Modifiers {
     ctx.input(|i| {
         i.events
             .iter()

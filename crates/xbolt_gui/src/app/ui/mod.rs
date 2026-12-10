@@ -6,6 +6,7 @@
 //! └ status bar ────────────────────────────────┘
 //! ```
 
+mod archives;
 mod inspector;
 #[cfg(feature = "plamo")]
 mod local_model;
@@ -23,10 +24,20 @@ use super::App;
 impl App {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui) {
         self.title_bar(ui);
-        self.status_bar(ui);
-        self.sidebar(ui);
-        self.inspector(ui);
-        egui::CentralPanel::no_frame().show(ui, |ui| self.main_area(ui));
+        match self.s.page {
+            crate::settings::Page::Translate => {
+                self.status_bar(ui);
+                self.sidebar(ui);
+                self.inspector(ui);
+                egui::CentralPanel::no_frame().show(ui, |ui| self.main_area(ui));
+            }
+            crate::settings::Page::Archives => {
+                self.archive_status(ui);
+                self.archive_sidebar(ui);
+                egui::CentralPanel::no_frame().show(ui, |ui| self.archive_main(ui));
+            }
+        }
+        self.pack_window();
         self.settings_window();
         self.theme_editor_window();
         self.log_window();

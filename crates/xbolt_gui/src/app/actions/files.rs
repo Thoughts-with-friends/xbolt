@@ -15,11 +15,17 @@ use crate::{
 };
 
 impl App {
-    /// Opens documents; directories and dictionary files go to the dictionary.
+    /// Opens documents; directories and dictionary files go to the dictionary,
+    /// archives to the archive page.
     /// Documents open in the mode of files opened next ([`Settings::game`](crate::settings::Settings)).
     pub(crate) fn open_paths(&mut self, paths: Vec<PathBuf>) {
         let game = self.s.game;
         let lang = self.s.game(game).source_lang;
+        let (archives, paths): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|p| crate::app::actions::is_archive(p));
+        if !archives.is_empty() {
+            self.open_archives(archives);
+        }
         for p in paths {
             if p.is_dir() {
                 self.load_dictionary(game, DictSource::Dir(p), false);

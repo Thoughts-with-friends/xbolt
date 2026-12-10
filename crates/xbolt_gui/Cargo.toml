@@ -38,6 +38,7 @@ serde.workspace           = true
 serde_json.workspace      = true
 tokio.workspace           = true
 tokio-util.workspace      = true
+xbolt_bsa.workspace       = true
 xbolt_core.workspace      = true
 xbolt_plamo               = { workspace = true, optional = true }
 xbolt_translate.workspace = true
