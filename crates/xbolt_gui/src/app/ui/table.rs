@@ -206,13 +206,16 @@ impl App {
         let marked = &self.marked;
         table
             .header(22.0, |mut h| {
+                // The whole cell sorts (the table senses clicks: a label of its
+                // own would lose them to the cell): ascending, then descending.
                 for (text, key) in heads {
-                    h.col(|ui| {
-                        let r = ui.add(Label::new(text).selectable(false).sense(Sense::click()));
-                        if r.on_hover_text(i18n.t(K::Sort)).clicked() {
-                            sort = Some(key);
-                        }
+                    let (_, r) = h.col(|ui| {
+                        ui.add(Label::new(text).selectable(false));
                     });
+                    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if r.on_hover_text(i18n.t(K::Sort)).clicked() {
+                        sort = Some(key);
+                    }
                 }
             })
             .body(|body| {
