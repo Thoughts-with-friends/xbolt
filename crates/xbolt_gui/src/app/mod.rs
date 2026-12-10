@@ -212,7 +212,7 @@ pub(crate) struct App {
 impl App {
     pub(crate) fn new(cc: &eframe::CreationContext<'_>, s: Settings, load_error: Option<String>) -> Self {
         let (tx, rx) = channel();
-        let i18n = I18n::load(&s.display.ui_lang).unwrap_or_default();
+        let i18n = I18n::load_with(&s.display.ui_lang, &s.display.ui_lang_file).unwrap_or_default();
         #[expect(clippy::expect_used, reason = "nothing works without a runtime")]
         let rt = tokio::runtime::Builder::new_multi_thread()
             .enable_all()

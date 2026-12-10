@@ -1,45 +1,20 @@
-//! Display tab: UI language, appearance (theme, glass, window), font, background.
+//! Display tab: appearance (theme, glass, window), font, background.
 
 use super::{GRID_SPACING, ThemeEditor, path_row};
 use crate::{
     app::App,
     fonts::FontMode,
     glass::{Backdrop, Button, PRESETS, Palette, Switch, WindowControls, widgets},
-    i18n::{I18n, K},
+    i18n::K,
 };
 
 impl App {
     pub(super) fn display_tab(&mut self, ui: &mut egui::Ui) {
-        self.ui_language_section(ui);
-        widgets::section_separator(ui);
         self.appearance_section(ui);
         widgets::section_separator(ui);
         self.font_section(ui);
         widgets::section_separator(ui);
         self.background_section(ui);
-    }
-
-    fn ui_language_section(&mut self, ui: &mut egui::Ui) {
-        let i18n = &self.i18n;
-        widgets::section_title(ui, i18n.t(K::Language));
-        let d = &mut self.s.display;
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("ui_lang")
-                .selected_text(d.ui_lang.as_str())
-                .show_ui(ui, |ui| {
-                    for l in I18n::languages() {
-                        ui.selectable_value(&mut d.ui_lang, l.clone(), l);
-                    }
-                });
-            if ui.add(Button::new(i18n.t(K::ExportI18nTemplate)).small()).clicked()
-                && let Some(p) = rfd::FileDialog::new()
-                    .set_file_name("en.json")
-                    .add_filter("json", &["json"])
-                    .save_file()
-            {
-                let _ = std::fs::write(p, I18n::template());
-            }
-        });
     }
 
     fn appearance_section(&mut self, ui: &mut egui::Ui) {

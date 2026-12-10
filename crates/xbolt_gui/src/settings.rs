@@ -17,7 +17,10 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct DisplaySettings {
+    /// `en`, a language of `locales`, or [`crate::i18n::CUSTOM_LANG`]: `ui_lang_file`.
     pub ui_lang: String,
+    /// The translation JSON used when `ui_lang` is custom.
+    pub ui_lang_file: String,
     /// `system`, a built-in theme, a theme of the themes folder, or a JSON file path.
     pub theme: String,
     /// What is behind the glass.
@@ -41,6 +44,7 @@ impl Default for DisplaySettings {
     fn default() -> Self {
         Self {
             ui_lang: "en".into(),
+            ui_lang_file: String::new(),
             theme: "system".into(),
             backdrop: Backdrop::Wallpaper,
             transparent: cfg!(not(target_os = "linux")),

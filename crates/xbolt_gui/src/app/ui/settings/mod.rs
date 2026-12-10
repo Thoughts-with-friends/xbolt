@@ -2,18 +2,22 @@
 //!
 //! ```text
 //! ┌ Settings ─────────────────────────────────────┐
-//! │ [Games] [Services] [Display]                   │
-//! │ Games:    per game languages, folders, vocab.  │
-//! │ Services:  translation services and limits     │
-//! │ Display:   UI language, theme, glass, font, bg │
+//! │ [General][Games][Translation][Services][Display][About] │
+//! │ General:     UI language, start, data folder           │
+//! │ Games:       per game languages, folders, vocab, dicts │
+//! │ Translation: dictionary use, glossary, backups         │
+//! │ Services:    translation services and limits           │
+//! │ Display:     theme, glass, font, background            │
 //! └────────────────────────────────────────────────┘
 //! ```
 
 mod about;
 mod display;
 mod games;
+mod general;
 mod providers;
 mod theme_editor;
+mod translation;
 
 pub(crate) use self::theme_editor::ThemeEditor;
 use crate::{
@@ -29,18 +33,29 @@ const GRID_SPACING: [f32; 2] = [12.0, 8.0];
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Tab {
     #[default]
+    General,
     Games,
+    Translation,
     Providers,
     Display,
     About,
 }
 
 impl Tab {
-    const ALL: [Self; 4] = [Self::Games, Self::Providers, Self::Display, Self::About];
+    const ALL: [Self; 6] = [
+        Self::General,
+        Self::Games,
+        Self::Translation,
+        Self::Providers,
+        Self::Display,
+        Self::About,
+    ];
 
     const fn key(self) -> K {
         match self {
+            Self::General => K::General,
             Self::Games => K::Games,
+            Self::Translation => K::TranslationTab,
             Self::Providers => K::Providers,
             Self::Display => K::Display,
             Self::About => K::About,
@@ -67,7 +82,9 @@ impl App {
                     .id_salt("settings_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.settings_tab {
+                        Tab::General => self.general_tab(ui),
                         Tab::Games => self.games_tab(ui),
+                        Tab::Translation => self.translation_tab(ui),
                         Tab::Providers => self.providers_tab(ui),
                         Tab::Display => self.display_tab(ui),
                         Tab::About => self.about_tab(ui),

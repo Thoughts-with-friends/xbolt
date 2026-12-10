@@ -22,8 +22,13 @@ impl App {
             }
         }
         self.ctx.set_zoom_factor(d.zoom.clamp(0.5, 3.0));
-        if prev.as_ref().is_some_and(|p| p.ui_lang != d.ui_lang) {
-            match I18n::load(&d.ui_lang) {
+        if prev
+            .as_ref()
+            .is_some_and(|p| (&p.ui_lang, &p.ui_lang_file) != (&d.ui_lang, &d.ui_lang_file))
+            // A custom file path is typed a letter at a time: wait for a file.
+            && (d.ui_lang != crate::i18n::CUSTOM_LANG || std::path::Path::new(&d.ui_lang_file).is_file())
+        {
+            match I18n::load_with(&d.ui_lang, &d.ui_lang_file) {
                 Ok(i) => self.i18n = i,
                 Err(e) => self.log(e),
             }

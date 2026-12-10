@@ -334,6 +334,13 @@ keys! {
     ExtractWithPaths => "Extract with folders",
     ExtractFilesOnly => "Extract files only",
     RecentArchives => "Recent archives",
+    General => "General",
+    TranslationTab => "Translation",
+    DictionaryUse => "Dictionary use",
+    Startup => "Startup",
+    UiLangCustom => "Custom (JSON file)",
+    UiLangCustomHover => "Export the template, translate its texts, and choose the file under Custom. Missing keys stay in English.",
+    UiLangFile => "Translation file",
 }
 
 /// The loaded GUI translation.
@@ -341,6 +348,9 @@ keys! {
 pub(crate) struct I18n {
     map: HashMap<K, String>,
 }
+
+/// The `ui_lang` of a translation read from a JSON file the user picked.
+pub(crate) const CUSTOM_LANG: &str = "custom";
 
 /// Built-in translations.
 const BUILTIN: &[(&str, &str)] = &[("ja", include_str!("../locales/ja.json"))];
@@ -361,6 +371,15 @@ impl I18n {
     /// The text of `key`.
     pub(crate) fn t(&self, key: K) -> &str {
         self.map.get(&key).map_or_else(|| key.en(), String::as_str)
+    }
+
+    /// Loads `lang`, or the JSON `file` when `lang` is [`CUSTOM_LANG`].
+    pub(crate) fn load_with(lang: &str, file: &str) -> Result<Self, String> {
+        if lang != CUSTOM_LANG {
+            return Self::load(lang);
+        }
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+        Self::parse(&text).map_err(|e| format!("{file}: {e}"))
     }
 
     /// Loads `lang` (`en` is the built-in English).
@@ -398,6 +417,7 @@ impl I18n {
                 let p = e.path();
                 if p.extension().is_some_and(|x| x == "json")
                     && let Some(s) = p.file_stem().and_then(|s| s.to_str())
+                    && s != CUSTOM_LANG
                     && !out.iter().any(|l| l == s)
                 {
                     out.push(s.to_owned());

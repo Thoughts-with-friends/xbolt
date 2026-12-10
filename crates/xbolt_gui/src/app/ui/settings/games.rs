@@ -1,12 +1,12 @@
-//! Games tab: per game (mode) its languages, folders, vocabulary and
-//! dictionaries; then the dictionary options and the glossary, shared by all.
+//! Games tab: per game (mode) its languages, folders, vocabulary,
+//! replacements and dictionaries. Options shared by all games are elsewhere.
 
 use xbolt_core::Game;
 
 use super::GRID_SPACING;
 use crate::{
     app::App,
-    glass::{Button, Switch, widgets},
+    glass::{Button, widgets},
     i18n::K,
     settings::{dictionaries_dir, game_dir},
 };
@@ -187,46 +187,6 @@ impl App {
                 ui.end_row();
             });
 
-        ui.add(Switch::new(
-            &mut self.s.only_matching_dicts,
-            i18n.t(K::OnlyMatchingLanguages),
-        ));
-        ui.add(Switch::new(&mut self.s.auto_apply_dict, i18n.t(K::AutoApplyDict)))
-            .on_hover_text(i18n.t(K::AutoApplyDictHover));
-        ui.add(Switch::new(&mut self.s.overwrite, i18n.t(K::Overwrite)));
-        ui.horizontal(|ui| {
-            ui.label(i18n.t(K::HeuristicMin));
-            ui.add(
-                egui::Slider::new(&mut self.s.heuristic_min, 50..=100)
-                    .suffix("%")
-                    .clamping(egui::SliderClamping::Always),
-            )
-            .on_hover_text(i18n.t(K::HeuristicMinHover));
-        });
-        widgets::section_separator(ui);
-
-        widgets::section_title(ui, i18n.t(K::BackupTitle));
-        backup_ui(ui, &mut self.s.backup, i18n);
-        ui.add(Switch::new(
-            &mut self.s.mcm_overwrite_source,
-            i18n.t(K::McmOverwriteSource),
-        ))
-        .on_hover_text(i18n.t(K::McmOverwriteSourceHover));
-        widgets::section_separator(ui);
-
-        let mut open_errors = Vec::new();
-        let move_data = data_folder_ui(ui, i18n, &mut open_errors);
-        widgets::section_separator(ui);
-
-        widgets::section_title(ui, i18n.t(K::GlossaryTitle));
-        ui.horizontal(|ui| {
-            ui.add(Switch::new(&mut self.s.use_glossary, i18n.t(K::Glossary)));
-            ui.add_enabled(
-                self.s.use_glossary,
-                egui::DragValue::new(&mut self.s.glossary_terms).range(1..=200),
-            );
-        });
-
         if add_dir && let Some(d) = rfd::FileDialog::new().pick_folder() {
             self.load_dictionary(game, crate::app::DictSource::Dir(d), true);
         }
@@ -249,68 +209,7 @@ impl App {
         if import {
             self.import_xtranslator_dialog();
         }
-        for e in open_errors {
-            self.log(e);
-        }
-        if let Some(to) = move_data {
-            self.move_data_folder(to);
-        }
     }
-
-    /// Moves the data folder (settings, themes, game data, models) to the
-    /// place of `to` and keeps using it there.
-    fn move_data_folder(&mut self, to: crate::paths::Mode) {
-        // What is in memory goes along.
-        self.persist();
-        match crate::paths::switch(to) {
-            Ok((dir, true)) => self.notify(format!("{}: {}", self.t(K::StorageMoved), dir.display())),
-            Ok((dir, false)) => self.notify(format!("{}: {}", self.t(K::StorageSwitched), dir.display())),
-            Err(e) => self.notify(format!("{}: {e}", self.t(K::StorageNotMoved))),
-        }
-    }
-}
-
-/// Where the data folder is (portable or the user's), each mode's folder
-/// with a button to open it; returns the mode to move it to, when another
-/// is picked.
-fn data_folder_ui(ui: &mut egui::Ui, i18n: &crate::i18n::I18n, errors: &mut Vec<String>) -> Option<crate::paths::Mode> {
-    use crate::paths::{Mode, dir_of, mode};
-    widgets::section_title(ui, i18n.t(K::Storage));
-    let modes = [Mode::Portable, Mode::User];
-    let current = mode();
-    let mut i = usize::from(current == Mode::User);
-    let labels = [i18n.t(K::StoragePortable), i18n.t(K::StorageUser)];
-    let r = widgets::segmented(ui, "data_mode", &mut i, &labels, false);
-    let hover = modes
-        .iter()
-        .zip(labels)
-        .map(|(m, l)| {
-            format!(
-                "{l}: {}",
-                dir_of(*m).map(|d| d.display().to_string()).unwrap_or_default()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    r.on_hover_text(format!("{}\n\n{hover}", i18n.t(K::StorageHover)));
-    // Each mode's folder, the one in use marked, and a button to open it.
-    for (m, l) in modes.iter().zip(labels) {
-        let Some(dir) = dir_of(*m) else { continue };
-        ui.horizontal(|ui| {
-            let mark = if *m == current { "●" } else { "○" };
-            ui.label(widgets::muted(ui, format!("{mark} {l}: {}", dir.display())));
-            let exists = dir.is_dir();
-            if ui
-                .add_enabled(exists, Button::new("📁").small().ghost())
-                .on_hover_text(i18n.t(K::OpenFolder))
-                .clicked()
-                && let Err(e) = open::that_detached(&dir)
-            {
-                errors.push(format!("{}: {e}", dir.display()));
-            }
-        });
-    }
-    (modes[i] != current).then_some(modes[i])
 }
 
 /// Text replacements in translations taken from dictionaries.
@@ -338,56 +237,5 @@ fn replacements_ui(ui: &mut egui::Ui, rules: &mut Vec<(String, String)>, i18n: &
     }
     if let Some(i) = remove {
         rules.remove(i);
-    }
-}
-
-/// The backup a save makes (xTranslator's "Backup esp/esm").
-fn backup_ui(ui: &mut egui::Ui, backup: &mut xbolt_core::Backup, i18n: &crate::i18n::I18n) {
-    use xbolt_core::Backup;
-    let mut mode = match backup {
-        Backup::Off => 0,
-        Backup::Beside => 1,
-        Backup::Folder { .. } => 2,
-    };
-    let labels = [i18n.t(K::BackupOff), i18n.t(K::BackupBeside), i18n.t(K::BackupFolder)];
-    let r = widgets::segmented(ui, "backup_mode", &mut mode, &labels, false);
-    let hover = match mode {
-        1 => i18n.t(K::BackupBesideHover),
-        2 => i18n.t(K::BackupFolderHover),
-        _ => "",
-    };
-    if !hover.is_empty() {
-        r.on_hover_text(hover);
-    }
-    match (mode, &*backup) {
-        (0, Backup::Off) | (1, Backup::Beside) | (2, Backup::Folder { .. }) => {}
-        (0, _) => *backup = Backup::Off,
-        (1, _) => *backup = Backup::Beside,
-        _ => {
-            *backup = Backup::Folder {
-                dir: std::path::PathBuf::new(),
-                keep: 10,
-            };
-        }
-    }
-    if let Backup::Folder { dir, keep } = backup {
-        ui.horizontal(|ui| {
-            let shown = if dir.as_os_str().is_empty() {
-                "—".to_owned()
-            } else {
-                dir.display().to_string()
-            };
-            ui.add(egui::Label::new(shown).truncate());
-            if ui.add(Button::new(i18n.t(K::Browse)).small()).clicked()
-                && let Some(d) = rfd::FileDialog::new().pick_folder()
-            {
-                *dir = d;
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(i18n.t(K::BackupKeep));
-            ui.add(egui::DragValue::new(keep).range(0..=1000))
-                .on_hover_text(i18n.t(K::BackupKeepHover));
-        });
     }
 }
