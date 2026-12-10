@@ -263,6 +263,13 @@ keys! {
     MatchEdid => "Editor ID",
     ApplyMatchHover => "Text: the dictionary's own matching (also with other markup and case). The others take a translation by where the string is: form ID or editor ID, record, field and occurrence. Translated plugins in the list (a Japanese esp of this file, say) are applied by these only. Without the text check, translations of changed texts come too, marked \"To review\".",
     SortMatch => "Match %",
+    Storage => "Data of xbolt",
+    StoragePortable => "Portable (beside xbolt)",
+    StorageUser => "User folder",
+    StorageHover => "Where settings, themes, game dictionaries and models are kept, whatever folder xbolt starts in (Open with…). Portable: the folder .xbolt beside the executable, carried with it. User: the user's data folder. Choosing the other moves the data there if that folder is empty, else uses the data already there.",
+    StorageMoved => "Data folder moved",
+    StorageNotMoved => "Data folder not moved",
+    StorageSwitched => "Now using the data folder",
 }
 
 /// The loaded GUI translation.

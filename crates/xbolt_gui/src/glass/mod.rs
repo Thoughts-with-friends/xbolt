@@ -11,6 +11,6 @@ pub(crate) mod widgets;
 
 pub(crate) use self::{
     chrome::{Backdrop, WindowControls},
-    palette::{PRESETS, Palette, THEMES_DIR},
+    palette::{PRESETS, Palette},
     widgets::{Button, Switch},
 };

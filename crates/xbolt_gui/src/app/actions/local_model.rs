@@ -14,10 +14,7 @@ use xbolt_plamo::{
 };
 use xbolt_translate::{ProviderConfig, ProviderKind};
 
-use crate::{
-    app::{App, Log, Msg},
-    settings::MODELS_DIR,
-};
+use crate::app::{App, Log, Msg};
 
 /// A download in progress.
 pub(crate) struct DownloadJob {
@@ -50,14 +47,14 @@ impl LocalModel {
     }
 }
 
-/// Whether `file` was downloaded into [`MODELS_DIR`].
+/// Whether `file` was downloaded into [`models_dir`](crate::paths::models_dir).
 pub(crate) fn is_downloaded(file: &ModelFile) -> bool {
-    std::path::Path::new(MODELS_DIR).join(file.file_name()).is_file()
+    crate::paths::models_dir().join(file.file_name()).is_file()
 }
 
-/// The downloaded models (`.gguf` files of [`MODELS_DIR`]).
+/// The downloaded models (`.gguf` files of [`models_dir`](crate::paths::models_dir)).
 pub(crate) fn local_models() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(MODELS_DIR)
+    let mut v: Vec<PathBuf> = std::fs::read_dir(crate::paths::models_dir())
         .into_iter()
         .flatten()
         .flatten()
@@ -122,7 +119,7 @@ impl App {
             repo: file.repo.clone(),
             file: file.path.clone(),
             token: self.s.local.hf_token.clone(),
-            dir: PathBuf::from(MODELS_DIR),
+            dir: crate::paths::models_dir(),
         };
         let ctx = self.ctx.clone();
         xbolt_plamo::hf::spawn_download(self.rt.handle(), d, tx, cancel.clone(), move || ctx.request_repaint());

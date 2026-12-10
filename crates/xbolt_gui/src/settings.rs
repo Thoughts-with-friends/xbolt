@@ -1,4 +1,4 @@
-//! Settings, stored as JSON in `./.xbolt/settings.json`.
+//! Settings, stored as JSON in `settings.json` of the data folder ([`crate::paths`]).
 
 use std::{
     collections::BTreeMap,
@@ -13,14 +13,12 @@ use crate::{
     glass::{Backdrop, WindowControls},
 };
 
-pub(crate) const SETTINGS_PATH: &str = "./.xbolt/settings.json";
-
 /// Look of the window.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct DisplaySettings {
     pub ui_lang: String,
-    /// `system`, a built-in theme, a theme of `./.xbolt/themes`, or a JSON file path.
+    /// `system`, a built-in theme, a theme of the themes folder, or a JSON file path.
     pub theme: String,
     /// What is behind the glass.
     pub backdrop: Backdrop,
@@ -262,9 +260,9 @@ impl GameSettings {
     }
 }
 
-/// The folder of a game's own data: `./.xbolt/games/<game>`.
+/// The folder of a game's own data: `games/<game>` of the data folder.
 pub(crate) fn game_dir(game: Game) -> PathBuf {
-    Path::new("./.xbolt/games").join(game.dir_name())
+    crate::paths::games_dir().join(game.dir_name())
 }
 
 /// The game's own dictionaries (xTranslator's `UserDictionaries/<game>`), always loaded.
@@ -276,10 +274,6 @@ pub(crate) fn dictionaries_dir(game: Game) -> PathBuf {
 pub(crate) fn cache_dir(game: Game) -> PathBuf {
     game_dir(game).join("Cache")
 }
-
-/// Where downloaded models go.
-#[cfg(feature = "plamo")]
-pub(crate) const MODELS_DIR: &str = "./.xbolt/models";
 
 /// What the table is sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -419,14 +413,15 @@ impl Default for Settings {
 impl Settings {
     /// Loads the settings; defaults when missing or invalid.
     pub(crate) fn load() -> (Self, Option<String>) {
-        match std::fs::read_to_string(SETTINGS_PATH) {
+        let path = crate::paths::settings_file();
+        match std::fs::read_to_string(&path) {
             Ok(t) => {
                 let (mut s, error) = Self::parse(&t);
                 if s.providers.is_empty() {
                     s.providers = ProviderConfig::presets();
                 }
                 s.migrate();
-                (s, error.map(|e| format!("{SETTINGS_PATH}: {e}")))
+                (s, error.map(|e| format!("{}: {e}", path.display())))
             }
             Err(_) => (Self::default(), None),
         }
@@ -475,12 +470,12 @@ impl Settings {
 
     /// Saves the settings.
     pub(crate) fn save(&self) -> Result<(), String> {
-        let path = Path::new(SETTINGS_PATH);
+        let path = &crate::paths::settings_file();
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, text).map_err(|e| format!("{SETTINGS_PATH}: {e}"))
+        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// Moves the settings of before modes into the current mode.

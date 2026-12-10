@@ -5,6 +5,7 @@ mod app;
 mod fonts;
 mod glass;
 mod i18n;
+mod paths;
 mod reveal;
 mod settings;
 

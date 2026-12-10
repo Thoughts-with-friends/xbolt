@@ -4,7 +4,7 @@ use super::{GRID_SPACING, ThemeEditor, path_row};
 use crate::{
     app::App,
     fonts::FontMode,
-    glass::{Backdrop, Button, PRESETS, Palette, Switch, THEMES_DIR, WindowControls, widgets},
+    glass::{Backdrop, Button, PRESETS, Palette, Switch, WindowControls, widgets},
     i18n::{I18n, K},
 };
 
@@ -116,8 +116,8 @@ impl App {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let dst = std::path::Path::new(THEMES_DIR).join(format!("{stem}.json"));
-            let r = std::fs::create_dir_all(THEMES_DIR).and_then(|()| std::fs::copy(&src, &dst));
+            let dst = crate::paths::themes_dir().join(format!("{stem}.json"));
+            let r = std::fs::create_dir_all(crate::paths::themes_dir()).and_then(|()| std::fs::copy(&src, &dst));
             match r {
                 Ok(_) => self.s.display.theme = stem,
                 Err(e) => self.log(format!("{}: {e}", dst.display())),

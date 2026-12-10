@@ -152,7 +152,7 @@ impl App {
         widgets::section_title(ui, self.i18n.t(K::Downloaded));
         let models = local_models();
         if models.is_empty() {
-            ui.label(widgets::muted(ui, crate::settings::MODELS_DIR));
+            ui.label(widgets::muted(ui, crate::paths::models_dir().display().to_string()));
         }
         let mut select = None;
         for m in models {

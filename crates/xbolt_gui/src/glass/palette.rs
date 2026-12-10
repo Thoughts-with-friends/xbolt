@@ -3,12 +3,9 @@
 //!
 //! A theme is a JSON [`Palette`] with colors as `#RRGGBB` or `#RRGGBBAA`
 //! (not premultiplied): the built-in presets, or files in
-//! [`THEMES_DIR`] (`<name>.json`) or anywhere else.
+//! [`themes_dir`](crate::paths::themes_dir) (`<name>.json`) or anywhere else.
 
 use egui::{Color32, CornerRadius, FontId, Margin, Shadow, Stroke, Style, TextStyle, Theme, Visuals, vec2};
-
-/// Directory of user themes.
-pub(crate) const THEMES_DIR: &str = "./.xbolt/themes";
 
 /// `#RRGGBB(AA)` (de)serialization of colors.
 mod hex {
@@ -226,7 +223,7 @@ impl Palette {
     }
 
     /// The light and dark palettes of a theme: a preset name, the stem of a
-    /// file in [`THEMES_DIR`], or a JSON file path.
+    /// file in [`themes_dir`](crate::paths::themes_dir), or a JSON file path.
     ///
     /// # Errors
     /// When the file cannot be read or parsed.
@@ -239,16 +236,16 @@ impl Palette {
         }
         let mut path = std::path::PathBuf::from(theme);
         if path.extension().is_none() {
-            path = std::path::Path::new(THEMES_DIR).join(format!("{theme}.json"));
+            path = crate::paths::themes_dir().join(format!("{theme}.json"));
         }
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let p: Self = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok((p, p))
     }
 
-    /// Themes in [`THEMES_DIR`] (file stems).
+    /// Themes in [`themes_dir`](crate::paths::themes_dir) (file stems).
     pub(crate) fn user_themes() -> Vec<String> {
-        let mut out: Vec<String> = std::fs::read_dir(THEMES_DIR)
+        let mut out: Vec<String> = std::fs::read_dir(crate::paths::themes_dir())
             .into_iter()
             .flatten()
             .flatten()
@@ -264,13 +261,13 @@ impl Palette {
         out
     }
 
-    /// Saves as `THEMES_DIR/<name>.json`.
+    /// Saves as `<themes_dir>/<name>.json`.
     ///
     /// # Errors
     /// On I/O errors.
     pub(crate) fn save(&self, name: &str) -> Result<std::path::PathBuf, String> {
-        std::fs::create_dir_all(THEMES_DIR).map_err(|e| e.to_string())?;
-        let path = std::path::Path::new(THEMES_DIR).join(format!("{name}.json"));
+        std::fs::create_dir_all(crate::paths::themes_dir()).map_err(|e| e.to_string())?;
+        let path = crate::paths::themes_dir().join(format!("{name}.json"));
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(path)

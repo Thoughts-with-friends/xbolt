@@ -24,11 +24,13 @@ plamo-cuda   = ["plamo", "xbolt_plamo/cuda"]
 
 [dependencies]
 arboard.workspace         = true
+dirs.workspace            = true
 eframe.workspace          = true
 egui.workspace            = true
 egui_extras.workspace     = true
 font-kit.workspace        = true
 image.workspace           = true
+open.workspace            = true
 rayon.workspace           = true
 rfd.workspace             = true
 serde.workspace           = true

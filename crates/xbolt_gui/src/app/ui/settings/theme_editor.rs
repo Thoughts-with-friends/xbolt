@@ -18,7 +18,7 @@ use egui::{Color32, RichText};
 
 use crate::{
     app::App,
-    glass::{Button, PRESETS, Palette, Switch, THEMES_DIR, widgets},
+    glass::{Button, PRESETS, Palette, Switch, widgets},
     i18n::K,
 };
 
@@ -86,7 +86,7 @@ impl ThemeEditor {
 }
 
 /// Opens a directory in the file manager.
-fn open_dir(dir: &str) -> std::io::Result<()> {
+fn open_dir(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let program = if cfg!(windows) {
         "explorer"
@@ -166,9 +166,9 @@ fn theme_editor_ui(ui: &mut egui::Ui, ed: &mut ThemeEditor, i18n: &crate::i18n::
                 }
                 if ui
                     .add(Button::new("📁").small().ghost())
-                    .on_hover_text(THEMES_DIR)
+                    .on_hover_text(crate::paths::themes_dir().display().to_string())
                     .clicked()
-                    && let Err(e) = open_dir(THEMES_DIR)
+                    && let Err(e) = open_dir(&crate::paths::themes_dir())
                 {
                     ed.status = (e.to_string(), true);
                 }
