@@ -13,7 +13,7 @@ default = []
 plamo = ["dep:xbolt_plamo", "xbolt_plamo/llama"]
 
 [dependencies]
-xbolt_plamo = { workspace = true, optional = true }
+xbolt_plamo          = { workspace = true, optional = true }
 reqwest.workspace    = true
 serde.workspace      = true
 serde_json.workspace = true
