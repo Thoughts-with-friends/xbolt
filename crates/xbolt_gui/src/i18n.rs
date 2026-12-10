@@ -321,6 +321,9 @@ keys! {
     ExtractFolder => "Extract folder",
     ExtractArchive => "Extract all",
     DragOutUnsupported => "Dragging files out of the window is not supported on this system: extract them instead.",
+    ModelFolders => "Other model folders",
+    ModelFoldersHover => "GGUF files of these folders (and their subfolders) are listed too, to use models another app downloaded. plamo-translate-desktop's folder is found by itself.",
+    ModelPathHint => "Path of a .gguf file",
 }
 
 /// The loaded GUI translation.

@@ -64,7 +64,12 @@ pub(crate) fn plamo_desktop_dir() -> Option<PathBuf> {
 pub(crate) fn model_dirs(extra: &[String]) -> Vec<PathBuf> {
     let mut dirs = vec![crate::paths::models_dir()];
     dirs.extend(plamo_desktop_dir());
-    dirs.extend(extra.iter().map(|d| PathBuf::from(d.trim())).filter(|d| !d.as_os_str().is_empty()));
+    dirs.extend(
+        extra
+            .iter()
+            .map(|d| PathBuf::from(d.trim()))
+            .filter(|d| !d.as_os_str().is_empty()),
+    );
     let mut seen = std::collections::HashSet::new();
     dirs.retain(|d| seen.insert(std::fs::canonicalize(d).unwrap_or_else(|_| d.clone())));
     dirs

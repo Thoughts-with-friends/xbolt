@@ -11,7 +11,7 @@ mod poll;
 mod translate;
 
 #[cfg(feature = "plamo")]
-pub(crate) use self::local_model::{LocalModel, human_size, is_downloaded, local_models};
+pub(crate) use self::local_model::{LocalModel, human_size, is_downloaded, local_models, plamo_desktop_dir};
 pub(crate) use self::{
     archives::{ArchiveSort, Archives, DragOut, FolderNode, is_archive},
     dictionary::{HeuristicJob, Suggestion},

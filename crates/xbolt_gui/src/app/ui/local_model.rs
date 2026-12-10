@@ -150,7 +150,7 @@ impl App {
         widgets::section_separator(ui);
 
         widgets::section_title(ui, self.i18n.t(K::Downloaded));
-        let models = local_models();
+        let models = local_models(&self.s.local.model_dirs);
         if models.is_empty() {
             ui.label(widgets::muted(ui, crate::paths::models_dir().display().to_string()));
         }
@@ -158,17 +158,69 @@ impl App {
         for m in models {
             let s = m.display().to_string();
             let name = crate::app::short_path(&m);
+            let dir = m.parent().map(|d| d.display().to_string()).unwrap_or_default();
             let size = std::fs::metadata(&m).map(|x| human_size(x.len())).unwrap_or_default();
-            if widgets::nav_item(ui, self.s.local.model == s, &name, &size, None).clicked() {
+            if widgets::nav_item(ui, self.s.local.model == s, &name, &dir, Some(&size))
+                .on_hover_text(&s)
+                .clicked()
+            {
                 select = Some(m);
             }
         }
-        if ui
-            .add(Button::new(self.i18n.t(K::PickModelFile)).small().ghost())
-            .clicked()
-        {
-            select = rfd::FileDialog::new().add_filter("GGUF", &["gguf"]).pick_file();
+
+        // Folders of other apps' models (plamo-translate-desktop's is found
+        // by itself), and a path typed or picked.
+        ui.add_space(4.0);
+        ui.label(widgets::muted(ui, self.i18n.t(K::ModelFolders)))
+            .on_hover_text(self.i18n.t(K::ModelFoldersHover));
+        if let Some(d) = crate::app::actions::plamo_desktop_dir() {
+            ui.label(widgets::muted(ui, format!("  ✓ {}", d.display())));
         }
+        let mut remove = None;
+        for (i, d) in self.s.local.model_dirs.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(widgets::muted(ui, format!("  {d}")));
+                if ui.add(Button::new("✕").small().ghost()).clicked() {
+                    remove = Some(i);
+                }
+            });
+        }
+        if let Some(i) = remove {
+            self.s.local.model_dirs.remove(i);
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add(Button::new(format!("+ {}", self.i18n.t(K::Folder))).small().ghost())
+                .clicked()
+                && let Some(d) = rfd::FileDialog::new().pick_folder()
+            {
+                let d = d.display().to_string();
+                if !self.s.local.model_dirs.contains(&d) {
+                    self.s.local.model_dirs.push(d);
+                }
+            }
+            if ui
+                .add(Button::new(self.i18n.t(K::PickModelFile)).small().ghost())
+                .clicked()
+            {
+                select = rfd::FileDialog::new().add_filter("GGUF", &["gguf"]).pick_file();
+            }
+        });
+        ui.horizontal(|ui| {
+            let path = &mut self.s.local.model;
+            ui.add(
+                egui::TextEdit::singleline(path)
+                    .desired_width(360.0)
+                    .hint_text(self.i18n.t(K::ModelPathHint)),
+            );
+            let file = std::path::PathBuf::from(path.trim());
+            if ui
+                .add_enabled(file.is_file(), Button::new(self.i18n.t(K::Load)).small())
+                .clicked()
+            {
+                select = Some(file);
+            }
+        });
         if let Some(m) = select {
             self.select_model(&m);
         }
