@@ -409,6 +409,7 @@ impl eframe::App for App {
             },
         );
         self.draw(ui);
+        self.drag_out(frame);
         if self.s.display.custom_title_bar {
             chrome::resize_edges(ui, rect);
         }

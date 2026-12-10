@@ -44,6 +44,10 @@ xbolt_plamo               = { workspace = true, optional = true }
 xbolt_translate.workspace = true
 window-vibrancy.workspace = true
 
+# Dragging extracted files out of the window (no GTK window on Linux to drag from).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+drag.workspace = true
+
 [build-dependencies]
 winresource.workspace = true
 

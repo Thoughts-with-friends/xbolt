@@ -316,6 +316,9 @@ keys! {
     PackCompress => "Compress",
     PackOutput => "Output",
     Pack => "Pack",
+    ExtractFolder => "Extract folder",
+    ExtractArchive => "Extract all",
+    DragOutUnsupported => "Dragging files out of the window is not supported on this system: extract them instead.",
 }
 
 /// The loaded GUI translation.

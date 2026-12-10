@@ -21,6 +21,73 @@ use crate::{
     i18n::K,
 };
 
+/// What the tree of folders asked for.
+enum TreeEvent {
+    /// Show an archive (`None`: all) and a folder of it.
+    Select(Option<usize>, Option<String>),
+    /// Open or close a folder.
+    Toggle(usize, String),
+    /// Extract the files under a folder (empty: all) of an archive.
+    Extract(usize, String),
+    /// Drag a folder out of the window.
+    Drag(usize, String),
+}
+
+/// The subfolders of `node`, indented by `depth`; the open ones with theirs.
+#[expect(clippy::too_many_arguments, reason = "the state of one recursive draw")]
+fn folder_rows(
+    ui: &mut egui::Ui,
+    node: &crate::app::actions::FolderNode,
+    archive: usize,
+    depth: usize,
+    expanded: &std::collections::HashSet<(usize, String)>,
+    current: (Option<usize>, Option<&str>),
+    i18n: &crate::i18n::I18n,
+    events: &mut Vec<TreeEvent>,
+) {
+    for (name, child) in &node.children {
+        let open = expanded.contains(&(archive, child.path.clone()));
+        ui.horizontal(|ui| {
+            #[expect(clippy::cast_precision_loss, reason = "a small depth")]
+            ui.add_space(8.0 + depth as f32 * 12.0);
+            if child.children.is_empty() {
+                ui.add_space(16.0);
+            } else if ui
+                .add(Button::new(if open { "▾" } else { "▸" }).small().ghost())
+                .clicked()
+            {
+                events.push(TreeEvent::Toggle(archive, child.path.clone()));
+            }
+            let selected = current == (Some(archive), Some(child.path.as_str()));
+            let r = ui
+                .selectable_label(selected, format!("📁 {name}"))
+                .interact(Sense::click_and_drag())
+                .on_hover_text(format!("{} ({})", child.path, child.files));
+            if r.clicked() {
+                events.push(TreeEvent::Select(Some(archive), Some(child.path.clone())));
+            }
+            if r.double_clicked() && !child.children.is_empty() {
+                events.push(TreeEvent::Toggle(archive, child.path.clone()));
+            }
+            if r.drag_started() {
+                events.push(TreeEvent::Drag(archive, child.path.clone()));
+            }
+            r.context_menu(|ui| {
+                if ui
+                    .button(format!("{} ({})", i18n.t(K::ExtractFolder), child.files))
+                    .clicked()
+                {
+                    events.push(TreeEvent::Extract(archive, child.path.clone()));
+                }
+            });
+            ui.label(widgets::muted(ui, child.files.to_string()));
+        });
+        if open {
+            folder_rows(ui, child, archive, depth + 1, expanded, current, i18n, events);
+        }
+    }
+}
+
 /// What the context menu of the rows asked for.
 enum RowAction {
     Extract,
@@ -76,6 +143,7 @@ impl App {
             .frame(egui::Frame::NONE.fill(p.fill).inner_margin(Margin::symmetric(8, 8)))
             .show(ui, |ui| {
                 let mut close = None;
+                let mut extract = None;
                 ui.horizontal(|ui| {
                     widgets::section_label(ui, &format!("  {}", self.i18n.t(K::ArchivesPage).to_uppercase()));
                     if !self.archives.open.is_empty() {
@@ -94,23 +162,29 @@ impl App {
                 let total = a.rows.len().to_string();
                 if widgets::nav_item(ui, a.scope.is_none(), self.i18n.t(K::All), "", Some(&total)).clicked() {
                     a.scope = None;
+                    a.folder = None;
                 }
+                let mut events = Vec::new();
                 egui::ScrollArea::vertical()
                     .id_salt("archives")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         for (i, arc) in a.open.iter().enumerate() {
-                            let n = a.rows.iter().filter(|r| r.archive == i).count().to_string();
+                            let n = a.trees.get(i).map_or(0, |t| t.files).to_string();
                             let dir = arc.path().parent().map(short_path).unwrap_or_default();
-                            let r = widgets::nav_item(ui, a.scope == Some(i), &short_path(arc.path()), &dir, Some(&n))
+                            let active = a.scope == Some(i) && a.folder.is_none();
+                            let r = widgets::nav_item(ui, active, &short_path(arc.path()), &dir, Some(&n))
                                 .on_hover_text(arc.path().display().to_string());
                             if r.clicked() {
-                                a.scope = Some(i);
+                                events.push(TreeEvent::Select(Some(i), None));
                             }
                             if r.middle_clicked() {
                                 close = Some(Some(i));
                             }
                             r.context_menu(|ui| {
+                                if ui.button(self.i18n.t(K::ExtractArchive)).clicked() {
+                                    events.push(TreeEvent::Extract(i, String::new()));
+                                }
                                 if ui.button(self.i18n.t(K::ShowInFolder)).clicked() {
                                     let _ = crate::reveal::reveal_file(arc.path());
                                 }
@@ -118,10 +192,37 @@ impl App {
                                     close = Some(Some(i));
                                 }
                             });
+                            if let Some(tree) = a.trees.get(i) {
+                                let current = (a.scope, a.folder.as_deref());
+                                folder_rows(ui, tree, i, 0, &a.expanded, current, &self.i18n, &mut events);
+                            }
                         }
                     });
+                for e in events {
+                    match e {
+                        TreeEvent::Select(scope, folder) => {
+                            a.scope = scope;
+                            a.folder = folder;
+                        }
+                        TreeEvent::Toggle(i, path) => {
+                            if !a.expanded.remove(&(i, path.clone())) {
+                                a.expanded.insert((i, path));
+                            }
+                        }
+                        TreeEvent::Extract(i, path) => extract = Some(a.rows_under(i, &path)),
+                        TreeEvent::Drag(i, path) => {
+                            a.drag_out = Some(crate::app::actions::DragOut {
+                                rows: a.rows_under(i, &path),
+                                folder: Some(path),
+                            });
+                        }
+                    }
+                }
                 if let Some(i) = close {
                     self.close_archive(i);
+                }
+                if let Some(rows) = extract {
+                    self.extract_rows(rows);
                 }
             });
     }
@@ -215,6 +316,7 @@ impl App {
         }
 
         let mut clicked: Option<(usize, egui::Modifiers)> = None;
+        let mut dragged = None;
         let mut sort = None;
         let mut action = None;
         let n_selected = a.selected.len();
@@ -237,7 +339,7 @@ impl App {
             .id_salt("archive_table")
             .striped(false)
             .resizable(true)
-            .sense(Sense::click())
+            .sense(Sense::click_and_drag())
             .cell_layout(Layout::left_to_right(Align::Center))
             .column(Column::remainder().at_least(200.0).clip(true))
             .column(Column::initial(90.0).at_least(60.0))
@@ -264,6 +366,9 @@ impl App {
                     row.col(|ui| cell(ui, RichText::new(human_bytes(r.size)).color(p.text2)));
                     row.col(|ui| cell(ui, RichText::new(&names[r.archive]).color(p.text3)));
                     let resp = row.response();
+                    if resp.drag_started() {
+                        dragged = Some(id);
+                    }
                     if resp.clicked() {
                         clicked = Some((id, super::table::click_modifiers(&resp.ctx)));
                     }
@@ -286,6 +391,18 @@ impl App {
             });
         if let Some(k) = sort {
             a.sort_by(k);
+        }
+        // Dragged out of the window: the selected files, or the one dragged.
+        if let Some(id) = dragged {
+            if !a.selected.contains(&id) {
+                a.selected.clear();
+                a.selected.insert(id);
+                a.anchor = Some(id);
+            }
+            a.drag_out = Some(crate::app::actions::DragOut {
+                rows: a.selected_rows(),
+                folder: None,
+            });
         }
         if let Some((id, m)) = clicked {
             if m.shift

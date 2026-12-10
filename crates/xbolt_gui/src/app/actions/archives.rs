@@ -61,6 +61,47 @@ pub(crate) struct PackDialog {
     pub out: String,
 }
 
+/// A folder of an archive, for the tree.
+#[derive(Default)]
+pub(crate) struct FolderNode {
+    /// `meshes/actors/` (empty for the root).
+    pub path: String,
+    /// Files under it, in all its subfolders.
+    pub files: usize,
+    pub children: std::collections::BTreeMap<String, FolderNode>,
+}
+
+impl FolderNode {
+    /// The folders of `paths`.
+    fn build<'a>(paths: impl Iterator<Item = &'a str>) -> Self {
+        let mut root = Self::default();
+        for p in paths {
+            root.files += 1;
+            let mut node = &mut root;
+            let mut prefix = String::new();
+            let dirs = p.rsplit_once('/').map_or("", |(d, _)| d);
+            for part in dirs.split('/').filter(|d| !d.is_empty()) {
+                prefix.push_str(part);
+                prefix.push('/');
+                node = node.children.entry(part.to_owned()).or_insert_with(|| Self {
+                    path: prefix.clone(),
+                    ..Self::default()
+                });
+                node.files += 1;
+            }
+        }
+        root
+    }
+}
+
+/// Files to drag out of the window, extracted first.
+pub(crate) struct DragOut {
+    pub rows: Vec<usize>,
+    /// A folder dragged: the files are put under its name (the path before
+    /// it is left out). `None`: files dragged, laid out as extraction does.
+    pub folder: Option<String>,
+}
+
 /// The state of the archive page.
 #[derive(Default)]
 pub(crate) struct Archives {
@@ -68,6 +109,14 @@ pub(crate) struct Archives {
     pub rows: Vec<ArchiveRow>,
     /// The archive the list shows (`None`: all).
     pub scope: Option<usize>,
+    /// The folder of it the list shows (`meshes/`), with its subfolders.
+    pub folder: Option<String>,
+    /// The folders of each archive.
+    pub trees: Vec<FolderNode>,
+    /// The folders open in the tree: (archive, folder).
+    pub expanded: std::collections::HashSet<(usize, String)>,
+    /// A drag out of the window, started this frame.
+    pub drag_out: Option<DragOut>,
     pub search: String,
     pub regex: bool,
     pub sort: (ArchiveSort, bool),
@@ -85,7 +134,7 @@ pub(crate) struct Archives {
     pub pack: PackDialog,
 }
 
-type ViewKey = (Option<usize>, String, bool, (ArchiveSort, bool), u64);
+type ViewKey = (Option<usize>, Option<String>, String, bool, (ArchiveSort, bool), u64);
 
 impl Archives {
     /// Extracting keeps folders, packing compresses.
@@ -100,7 +149,14 @@ impl Archives {
 
     /// Makes [`Self::view`] match the search, scope and order.
     pub(crate) fn refresh_view(&mut self) {
-        let key: ViewKey = (self.scope, self.search.clone(), self.regex, self.sort, self.generation);
+        let key: ViewKey = (
+            self.scope,
+            self.folder.clone(),
+            self.search.clone(),
+            self.regex,
+            self.sort,
+            self.generation,
+        );
         if self.view_key.as_ref() == Some(&key) {
             return;
         }
@@ -123,7 +179,11 @@ impl Archives {
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| self.scope.is_none_or(|s| s == r.archive) && matcher(&r.path))
+            .filter(|(_, r)| {
+                self.scope.is_none_or(|s| s == r.archive)
+                    && self.folder.as_ref().is_none_or(|f| r.path.starts_with(f.as_str()))
+                    && matcher(&r.path)
+            })
             .map(|(i, _)| i)
             .collect();
         let rows = &self.rows;
@@ -171,9 +231,22 @@ impl Archives {
                 })
             })
             .collect();
+        self.trees = self.open.iter().map(|a| FolderNode::build(a.paths())).collect();
         self.selected.clear();
         self.anchor = None;
+        self.folder = None;
+        self.expanded.clear();
         self.generation += 1;
+    }
+
+    /// The rows of archive `archive` under `folder` (`meshes/`).
+    pub(crate) fn rows_under(&self, archive: usize, folder: &str) -> Vec<usize> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.archive == archive && r.path.starts_with(folder))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// The files of the pack dialog the search matches (indices).
@@ -278,7 +351,8 @@ impl App {
             let mut errors = Vec::new();
             let total = jobs.len();
             for (archive, path) in jobs {
-                if let Err(e) = extract_one(&archive, &path, &dest, keep) {
+                let layout = if keep { Layout::Folders(None) } else { Layout::Flat };
+                if let Err(e) = extract_one(&archive, &path, &dest, &layout) {
                     errors.push(e);
                 }
                 done.fetch_add(1, Ordering::Relaxed);
@@ -350,24 +424,129 @@ impl App {
     }
 }
 
+/// Where an extracted file goes under the destination.
+enum Layout<'a> {
+    /// Its path in the archive, without the given start (a folder's parent).
+    Folders(Option<&'a str>),
+    /// Its file name only.
+    Flat,
+}
+
 /// Writes one file of `archive` under `dest`.
-fn extract_one(archive: &Archive, path: &str, dest: &Path, keep_folders: bool) -> Result<(), String> {
+fn extract_one(archive: &Archive, path: &str, dest: &Path, layout: &Layout<'_>) -> Result<(), String> {
     let bytes = archive
         .read(path)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("{path}: not found"))?;
+    let shown = match layout {
+        Layout::Folders(Some(strip)) => path.strip_prefix(strip).unwrap_or(path),
+        Layout::Folders(None) => path,
+        Layout::Flat => path.rsplit('/').next().unwrap_or(path),
+    };
     // Archive paths are relative and `/` separated: no `..` gets out of `dest`.
-    let rel: PathBuf = path
+    let rel: PathBuf = shown
         .split('/')
         .filter(|c| !c.is_empty() && *c != "." && *c != "..")
         .collect();
-    let out = if keep_folders {
-        dest.join(&rel)
-    } else {
-        dest.join(rel.file_name().unwrap_or_default())
-    };
+    let out = dest.join(rel);
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
     std::fs::write(&out, bytes).map_err(|e| format!("{}: {e}", out.display()))
+}
+
+impl App {
+    /// Drags the files of [`Archives::drag_out`] out of the window: they are
+    /// extracted into a temporary folder first, and dropped where the drag
+    /// ends (Explorer, Finder) by the OS.
+    pub(crate) fn drag_out(&mut self, frame: &eframe::Frame) {
+        let Some(d) = self.archives.drag_out.take() else { return };
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            match self.extract_for_drag(&d) {
+                Ok(items) if !items.is_empty() => {
+                    let r = drag::start_drag(
+                        frame,
+                        drag::DragItem::Files(items),
+                        drag::Image::Raw(drag_image()),
+                        |_, _| {},
+                        drag::Options::default(),
+                    );
+                    if let Err(e) = r {
+                        self.notify(e.to_string());
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => self.notify(e),
+            }
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let _ = (d, frame);
+            self.notify(self.t(K::DragOutUnsupported).to_owned());
+        }
+    }
+
+    /// Extracts the files of `d` into a new temporary folder; returns what
+    /// is directly in it (the files, or the folders they are in).
+    #[cfg(any(windows, target_os = "macos"))]
+    fn extract_for_drag(&self, d: &DragOut) -> Result<Vec<PathBuf>, String> {
+        let base = std::env::temp_dir().join("xbolt_drag");
+        // The files of earlier drags were copied by now.
+        let _ = std::fs::remove_dir_all(&base);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |t| t.as_nanos());
+        let dir = base.join(nanos.to_string());
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        // A folder keeps its name: the path before it is left out.
+        let parent = d.folder.as_deref().map(|f| {
+            let f = f.trim_end_matches('/');
+            f.rfind('/').map_or("", |i| &f[..=i])
+        });
+        let layout = match parent {
+            Some(p) => Layout::Folders(Some(p)),
+            None if self.archives.keep_folders => Layout::Folders(None),
+            None => Layout::Flat,
+        };
+        for &i in &d.rows {
+            let Some(r) = self.archives.rows.get(i) else { continue };
+            extract_one(&self.archives.open[r.archive], &r.path, &dir, &layout)?;
+        }
+        let mut items: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map_err(|e| format!("{}: {e}", dir.display()))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .collect();
+        items.sort();
+        Ok(items)
+    }
+}
+
+/// The picture under the cursor while dragging out: the icon, small.
+#[cfg(any(windows, target_os = "macos"))]
+fn drag_image() -> Vec<u8> {
+    static ICON: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        let _ = image::load_from_memory(include_bytes!("../../../../../assets/icon-256.png"))
+            .map(|i| i.thumbnail(64, 64))
+            .and_then(|i| i.write_to(&mut out, image::ImageFormat::Png));
+        out.into_inner()
+    });
+    ICON.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_count_the_files_under_them() {
+        let t = FolderNode::build(["a/b/x.nif", "a/y.nif", "c/z.dds", "root.txt"].into_iter());
+        assert_eq!(t.files, 4);
+        let a = &t.children["a"];
+        assert_eq!((a.path.as_str(), a.files), ("a/", 2));
+        assert_eq!(a.children["b"].path, "a/b/");
+        assert_eq!(t.children["c"].files, 1);
+        assert_eq!(t.children.len(), 2);
+    }
 }
