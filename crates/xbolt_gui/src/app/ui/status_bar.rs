@@ -148,7 +148,6 @@ impl App {
             Err(why) => {
                 let reason = match why {
                     xbolt_core::FixedEncoding::Mcm => K::FixedMcm,
-                    xbolt_core::FixedEncoding::Pex => K::FixedPex,
                 };
                 ui.add(egui::Label::new(text.color(p.text3)).selectable(false))
                     .on_hover_text(self.i18n.t(reason));

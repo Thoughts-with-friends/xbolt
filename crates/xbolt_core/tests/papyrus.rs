@@ -60,3 +60,32 @@ fn psc_translation_round_trip() {
     assert!(text.contains(r#"SendAnimationEvent("IdleStop")"#));
     std::fs::remove_dir_all(out.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn pex_saved_in_the_chosen_encoding() {
+    use xbolt_core::{encoding_rs::SHIFT_JIS, text::TextEncoding};
+    let mut doc = Document::open(&fixture("XboltTest.pex"), xbolt_core::Game::SkyrimSE, "english").unwrap();
+    assert!(
+        doc.save_encodings()
+            .unwrap()
+            .contains(&TextEncoding::CodePage(SHIFT_JIS))
+    );
+    doc.entries[0].set_translation("こんにちは", Status::Translated);
+    doc.save_encoding = Some(TextEncoding::CodePage(SHIFT_JIS));
+    let dir = std::env::temp_dir().join(format!("xbolt_pex_sjis_{}", std::process::id()));
+    let out = dir.join("XboltTest.pex");
+    doc.save(&out, "japanese").unwrap();
+
+    // The bytes are Shift_JIS; read back in it, the text is the same.
+    let bytes = std::fs::read(&out).unwrap();
+    let sjis = SHIFT_JIS.encode("こんにちは").0;
+    assert!(bytes.windows(sjis.len()).any(|w| w == sjis.as_ref()));
+    let again = Document::open_with(&out, xbolt_core::Game::SkyrimSE, "english", Some(SHIFT_JIS)).unwrap();
+    // Translations are appended to the string table: found anywhere.
+    assert!(again.entries.iter().any(|e| e.source == "こんにちは"));
+
+    // A character Windows-1252 has not: an error, nothing written in its place.
+    doc.save_encoding = Some(TextEncoding::CodePage(xbolt_core::encoding_rs::WINDOWS_1252));
+    assert!(doc.save(&dir.join("bad.pex"), "japanese").is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

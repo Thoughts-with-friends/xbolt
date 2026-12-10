@@ -82,9 +82,6 @@ type Opened = (DocKind, Vec<Entry>, Backend);
 pub enum FixedEncoding {
     /// MCM translations: the game reads them as UTF-16LE only.
     Mcm,
-    /// Compiled scripts: `papyrus_pex` writes their strings in Windows-1252,
-    /// and in UTF-8 where it has no character; no other encoding.
-    Pex,
 }
 
 /// A file being translated.
@@ -127,6 +124,10 @@ pub struct SaveReport {
     /// Entries whose translation was written.
     pub translated: usize,
 }
+
+/// How `.pex` strings are read and written when no encoding is chosen:
+/// `papyrus_pex`'s Windows-1252, with UTF-8 where it has no character.
+const PEX_AUTO_ENCODING: &str = "windows-1252 / UTF-8";
 
 /// File extensions [`Document::open`] accepts.
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -293,7 +294,7 @@ impl Document {
                     path: path.to_owned(),
                     message: e.to_string(),
                 })?;
-                let found = papyrus::pex_strings(&pex);
+                let found = papyrus::pex_strings(&pex, forced);
                 let entries = found
                     .iter()
                     .map(|s| {
@@ -307,7 +308,7 @@ impl Document {
                     .collect();
                 let ids = found.into_iter().map(|s| s.id).collect();
                 drop(pex);
-                "UTF-8".clone_into(&mut label);
+                forced.map_or(PEX_AUTO_ENCODING, |e| e.name()).clone_into(&mut label);
                 (DocKind::Pex, entries, Backend::Pex { bytes, ids })
             }
             _ => {
@@ -523,8 +524,7 @@ impl Document {
             .map(|e| TextEncoding::CodePage(e));
         match self.kind {
             DocKind::Text(TextKind::Mcm) => Err(FixedEncoding::Mcm),
-            DocKind::Pex => Err(FixedEncoding::Pex),
-            DocKind::Plugin { .. } | DocKind::Strings => {
+            DocKind::Plugin { .. } | DocKind::Strings | DocKind::Pex => {
                 Ok(std::iter::once(TextEncoding::Utf8).chain(code_pages).collect())
             }
             DocKind::Text(_) | DocKind::Psc => Ok([
@@ -543,7 +543,7 @@ impl Document {
     pub fn auto_save_encoding(&self, dest_lang: &str) -> String {
         match self.kind {
             DocKind::Plugin { .. } | DocKind::Strings => self.plugin_encoding(dest_lang).primary.name().to_owned(),
-            DocKind::Pex => "windows-1252 / UTF-8".to_owned(),
+            DocKind::Pex => self.forced_encoding.map_or(PEX_AUTO_ENCODING, |e| e.name()).to_owned(),
             DocKind::Text(_) | DocKind::Psc => self.text_auto_encoding().label().to_owned(),
         }
     }
@@ -683,7 +683,12 @@ impl Document {
             }
             Backend::Pex { bytes, ids } => {
                 let tr: Vec<_> = self.changed().map(|(i, e)| (ids[i], e.dest.as_str())).collect();
-                let b = papyrus::pex_apply(bytes, &tr).map_err(|message| Error::Pex {
+                // The encoding chosen, else the one read in, else papyrus_pex's.
+                let enc = self
+                    .save_encoding
+                    .and_then(TextEncoding::code_page)
+                    .or(self.forced_encoding);
+                let b = papyrus::pex_apply(bytes, &tr, enc).map_err(|message| Error::Pex {
                     path: out.to_owned(),
                     message,
                 })?;

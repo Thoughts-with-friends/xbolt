@@ -108,7 +108,6 @@
   "filter": "絞り込み",
   "find": "検索",
   "fixed_mcm": "MCM の翻訳は常に UTF-16LE で保存する。ゲームがほかの encoding を読まないため。",
-  "fixed_pex": "コンパイル済みスクリプト（.pex）の文字列は Windows-1252（ない文字は UTF-8）で保存する。.pex の書き出しがほかの encoding に未対応のため。",
   "folder": "フォルダ",
   "font": "フォント",
   "font_family": "フォントファミリー",

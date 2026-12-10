@@ -249,7 +249,35 @@ impl Usage {
 }
 
 /// Lists the string constants used by the code of a script.
-pub fn pex_strings(pex: &PexFile<'_>) -> Vec<PexString> {
+/// The text of a `.pex` string: in `enc` when given, else as `papyrus_pex`
+/// reads it (UTF-8 when valid, else Windows-1252).
+fn pex_decode(s: &PexStr<'_>, enc: Option<&'static encoding_rs::Encoding>) -> String {
+    match enc {
+        Some(e) => e.decode_without_bom_handling(s.as_bytes()).0.into_owned(),
+        None => s.decode().into_owned(),
+    }
+}
+
+/// The bytes of `text` in a `.pex`: in `enc` when given, else as
+/// `papyrus_pex` writes it (Windows-1252, UTF-8 where it has no character).
+///
+/// # Errors
+/// When `enc` has no character for some of `text`.
+fn pex_encode(text: &str, enc: Option<&'static encoding_rs::Encoding>) -> Result<PexStr<'static>, String> {
+    let Some(e) = enc else { return Ok(PexStr::encode(text)) };
+    let (bytes, _, unmappable) = e.encode(text);
+    if unmappable {
+        return Err(format!(
+            "{}: cannot be written in {}",
+            text.chars().take(40).collect::<String>(),
+            e.name()
+        ));
+    }
+    Ok(PexStr(bytes.into_owned().into()))
+}
+
+/// The strings of a `.pex`, decoded in `enc` (see [`pex_decode`]).
+pub fn pex_strings(pex: &PexFile<'_>, enc: Option<&'static encoding_rs::Encoding>) -> Vec<PexString> {
     let n = pex.string_table.len();
     let mut u = Usage {
         used: vec![false; n],
@@ -287,7 +315,7 @@ pub fn pex_strings(pex: &PexFile<'_>) -> Vec<PexString> {
                 reason = "the string table has at most u16::MAX entries"
             )]
             id: i as u16,
-            value: pex.string_table[i].decode().into_owned(),
+            value: pex_decode(&pex.string_table[i], enc),
             identifier_use: u.id_use[i],
             shared_with_identifier: u.ident[i],
         })
@@ -295,16 +323,22 @@ pub fn pex_strings(pex: &PexFile<'_>) -> Vec<PexString> {
 }
 
 /// Rewrites string constants: each `(id, text)` gets a new string table entry
-/// and every constant use of `id` is redirected to it.
+/// and every constant use of `id` is redirected to it. The translations are
+/// written in `enc` (see [`pex_encode`]).
 ///
 /// # Errors
-/// When the string table would exceed 65535 entries, or the file cannot be written.
-pub fn pex_apply(bytes: &[u8], translations: &[(u16, &str)]) -> Result<Vec<u8>, String> {
+/// When the string table would exceed 65535 entries, a translation has no
+/// character in `enc`, or the file cannot be written.
+pub fn pex_apply(
+    bytes: &[u8],
+    translations: &[(u16, &str)],
+    enc: Option<&'static encoding_rs::Encoding>,
+) -> Result<Vec<u8>, String> {
     let mut pex = PexFile::from_bytes(bytes).map_err(|e| e.to_string())?;
     let mut remap = std::collections::HashMap::new();
     for (id, text) in translations {
         let new_id = u16::try_from(pex.string_table.len()).map_err(|_| "too many strings for a .pex".to_owned())?;
-        pex.string_table.push(PexStr::encode(text));
+        pex.string_table.push(pex_encode(text, enc)?);
         remap.insert(*id, new_id);
     }
     for_each_value_mut(&mut pex, &mut |v| {
