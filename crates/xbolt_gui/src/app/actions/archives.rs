@@ -99,6 +99,10 @@ pub(crate) struct DragOut {
     pub rows: Vec<usize>,
     /// A folder dragged: the files are put under its name (the path before
     /// it is left out). `None`: files dragged, laid out as extraction does.
+    #[cfg_attr(
+        not(any(windows, target_os = "macos")),
+        expect(dead_code, reason = "dragging out is not supported: extracted as usual")
+    )]
     pub folder: Option<String>,
 }
 
@@ -482,8 +486,10 @@ impl App {
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            let _ = (d, frame);
+            // No drag out of a winit window here: extract where the user picks.
+            let _ = frame;
             self.notify(self.t(K::DragOutUnsupported).to_owned());
+            self.extract_rows(d.rows);
         }
     }
 

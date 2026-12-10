@@ -81,7 +81,7 @@
   "download": "ダウンロード",
   "downloaded": "ダウンロード済みモデル",
   "downloaded_mark": "ダウンロード済み",
-  "drag_out_unsupported": "このシステムではウィンドウ外へのドラッグに未対応。展開を使うこと。",
+  "drag_out_unsupported": "このシステムではウィンドウ外へのドラッグに未対応。展開先フォルダーを選ぶこと。",
   "effort": "Effort",
   "empty": "ファイル (esp/esm/esl, strings, txt/MCM, psc, pex) を開くか、ここにドロップしてください。",
   "encoding": "エンコーディング",
