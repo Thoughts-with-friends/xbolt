@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -151,9 +151,19 @@ fn ext_of(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
-/// Backs up `path` (see [`Backup`]), then writes it.
-fn put(report: &mut SaveReport, backup: &Backup, path: &Path, bytes: &[u8]) -> Result<()> {
-    if let Some(b) = backup.make(path)? {
+/// What a save backs up: [`Backup`], but not the files in `skip` (written
+/// by an earlier save of this session: backing them up again would keep a
+/// copy of xbolt's own output, not of the file the user had).
+struct BackupPlan<'a> {
+    backup: &'a Backup,
+    skip: &'a HashSet<PathBuf>,
+}
+
+/// Backs up `path` (see [`BackupPlan`]), then writes it.
+fn put(report: &mut SaveReport, plan: &BackupPlan<'_>, path: &Path, bytes: &[u8]) -> Result<()> {
+    if !plan.skip.contains(path)
+        && let Some(b) = plan.backup.make(path)?
+    {
         report.backups.push(b);
     }
     write(path, bytes)
@@ -546,9 +556,30 @@ impl Document {
     /// # Errors
     /// When a backup or writing fails (nothing is written without its backup).
     pub fn save_with(&self, out: &Path, dest_lang: &str, backup: &Backup) -> Result<SaveReport> {
-        let backup = match backup {
-            Backup::Off if out == self.path => &Backup::Beside,
-            b => b,
+        self.save_skipping(out, dest_lang, backup, &HashSet::new())
+    }
+
+    /// [`Self::save_with`], but the files in `written` are not backed up:
+    /// they were written by an earlier save (pass [`SaveReport::written`] of
+    /// the saves made since the files were opened), so they hold xbolt's
+    /// output and a backup of them would replace the user's original
+    /// ([`Backup::Folder`] keeping few) or be useless.
+    ///
+    /// # Errors
+    /// When a backup or writing fails (nothing is written without its backup).
+    pub fn save_skipping(
+        &self,
+        out: &Path,
+        dest_lang: &str,
+        backup: &Backup,
+        written: &HashSet<PathBuf>,
+    ) -> Result<SaveReport> {
+        let backup = BackupPlan {
+            backup: match backup {
+                Backup::Off if out == self.path => &Backup::Beside,
+                b => b,
+            },
+            skip: written,
         };
         let enc = match self.save_encoding.and_then(TextEncoding::code_page) {
             Some(e) => Encoding {
@@ -587,7 +618,7 @@ impl Document {
                             path: path.clone(),
                             source,
                         })?;
-                        put(&mut report, backup, &path, &bytes)?;
+                        put(&mut report, &backup, &path, &bytes)?;
                         report.written.push(path);
                     }
                 } else {
@@ -601,7 +632,7 @@ impl Document {
                         source,
                     };
                     p.apply_strings(&p.field_defs(), enc, &edits).map_err(wrap)?;
-                    put(&mut report, backup, out, &p.to_bytes().map_err(wrap)?)?;
+                    put(&mut report, &backup, out, &p.to_bytes().map_err(wrap)?)?;
                     report.written.push(out.to_owned());
                 }
             }
@@ -616,7 +647,7 @@ impl Document {
                     path: out.to_owned(),
                     source,
                 })?;
-                put(&mut report, backup, out, &bytes)?;
+                put(&mut report, &backup, out, &bytes)?;
                 report.written.push(out.to_owned());
             }
             Backend::Strings { file } => {
@@ -626,7 +657,7 @@ impl Document {
                 }
                 put(
                     &mut report,
-                    backup,
+                    &backup,
                     out,
                     &t.to_bytes(enc).map_err(|source| Error::Plugin {
                         path: out.to_owned(),
@@ -638,7 +669,7 @@ impl Document {
             Backend::Text { lines, .. } => {
                 let content = text::render(lines, self.entries.iter().map(|e| e.dest.as_str()));
                 let encoding = self.text_save_encoding();
-                put(&mut report, backup, out, &text::encode(&content, encoding))?;
+                put(&mut report, &backup, out, &text::encode(&content, encoding))?;
                 report.written.push(out.to_owned());
             }
             Backend::Psc { src, spans, .. } => {
@@ -647,7 +678,7 @@ impl Document {
                     .map(|(i, e)| (spans[i].clone(), e.dest.as_str()))
                     .collect();
                 let bytes = text::encode(&papyrus::psc_render(src, &reps), self.text_save_encoding());
-                put(&mut report, backup, out, &bytes)?;
+                put(&mut report, &backup, out, &bytes)?;
                 report.written.push(out.to_owned());
             }
             Backend::Pex { bytes, ids } => {
@@ -656,7 +687,7 @@ impl Document {
                     path: out.to_owned(),
                     message,
                 })?;
-                put(&mut report, backup, out, &b)?;
+                put(&mut report, &backup, out, &b)?;
                 report.written.push(out.to_owned());
             }
         }
@@ -696,6 +727,28 @@ mod tests {
             "Hello
 "
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_second_save_does_not_back_up_its_own_output() {
+        let dir = std::env::temp_dir().join(format!("xbolt_again_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("notes.txt");
+        std::fs::write(&path, "Hello\n").unwrap();
+        let mut doc = Document::open(&path, crate::Game::SkyrimSE, "english").unwrap();
+        doc.entries[0].set_translation("こんにちは", Status::Translated);
+        let backup = Backup::Folder {
+            dir: dir.join("baks"),
+            keep: 1,
+        };
+        let mut written = HashSet::new();
+        let first = doc.save_skipping(&path, "japanese", &backup, &written).unwrap();
+        assert_eq!(first.backups.len(), 1);
+        written.extend(first.written);
+        let second = doc.save_skipping(&path, "japanese", &backup, &written).unwrap();
+        assert!(second.backups.is_empty());
+        assert_eq!(std::fs::read_to_string(&first.backups[0]).unwrap(), "Hello\n");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

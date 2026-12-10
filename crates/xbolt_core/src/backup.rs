@@ -18,8 +18,9 @@ pub enum Backup {
     #[default]
     Beside,
     /// `<dir>/file.esp.<UTC time>.bak` at every save, keeping the newest
-    /// `keep` of each file (0: all) (xTranslator's advanced mode). An empty
-    /// `dir` is the folder `backup` beside the file.
+    /// `keep` of each file (0: all) and the oldest, the original
+    /// (xTranslator's advanced mode). An empty `dir` is the folder `backup`
+    /// beside the file.
     Folder { dir: PathBuf, keep: usize },
 }
 
@@ -65,7 +66,8 @@ impl Backup {
     }
 }
 
-/// Removes the oldest backups of `name` in `dir` beyond `keep`.
+/// Removes the oldest backups of `name` in `dir` beyond `keep`, but not the
+/// oldest of all: the file before xbolt first wrote it.
 fn prune(dir: &Path, name: &str, keep: usize) -> Result<()> {
     let prefix = format!("{name}.");
     let mut baks: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -82,7 +84,7 @@ fn prune(dir: &Path, name: &str, keep: usize) -> Result<()> {
     // The timestamps sort as text.
     baks.sort();
     let old = baks.len().saturating_sub(keep);
-    for p in &baks[..old] {
+    for p in baks[..old].iter().skip(1) {
         std::fs::remove_file(p).map_err(Error::io(p))?;
     }
     Ok(())
@@ -162,7 +164,10 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        assert_eq!(left.len(), 3, "{left:?}");
+        assert_eq!(left.len(), 4, "{left:?}");
+        // The original stays, then the newest two.
+        assert!(left.contains(&"a.esp.20260101-000000Z.bak".to_owned()));
+        assert!(!left.contains(&"a.esp.20260102-000000Z.bak".to_owned()));
         assert!(left.contains(&"a.esp.20260103-000000Z.bak".to_owned()));
         assert!(left.contains(&made.file_name().unwrap().to_string_lossy().into_owned()));
         assert!(left.contains(&"other.esp.20250101-000000Z.bak".to_owned()));

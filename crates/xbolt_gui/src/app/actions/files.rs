@@ -142,17 +142,21 @@ impl App {
         self.busy += 1;
     }
 
-    /// Writes document `i` to `out`, after the backup of the settings.
-    fn write_doc(&self, i: usize, out: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    /// Writes document `i` to `out`, after the backup of the settings. Files
+    /// written before in this session are not backed up again: they hold
+    /// xbolt's output, not the user's original.
+    fn write_doc(&mut self, i: usize, out: &std::path::Path) -> Result<Vec<PathBuf>, String> {
         let doc = &self.docs[i];
         let dest = self.s.game(doc.game).dest_lang;
         // Saving reads the whole document: do it here (it is fast) to avoid cloning it.
-        let mut r = doc.save_with(out, &dest, &self.s.backup).map_err(|e| e.to_string())?;
+        let mut r = doc
+            .save_skipping(out, &dest, &self.s.backup, &self.written)
+            .map_err(|e| e.to_string())?;
         // The game reads `<mod>_<language>.txt` of its language: also the
         // source's, when asked (a game run in English, with a translation).
         if self.s.mcm_overwrite_source && doc.kind == DocKind::Text(TextKind::Mcm) && out != doc.path {
             let over = doc
-                .save_with(&doc.path, &dest, &self.s.backup)
+                .save_skipping(&doc.path, &dest, &self.s.backup, &self.written)
                 .map_err(|e| e.to_string())?;
             r.written.extend(over.written);
             r.backups.extend(over.backups);
@@ -160,6 +164,7 @@ impl App {
         for b in &r.backups {
             self.log(format!("{}: {}", self.t(K::BackupMade), b.display()));
         }
+        self.written.extend(r.written.iter().cloned());
         Ok(r.written)
     }
 

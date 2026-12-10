@@ -205,7 +205,7 @@ keys! {
     BackupBeside => "Beside the file",
     BackupFolder => "In a folder",
     BackupBesideHover => "Before the first save, copies the file to file.esp.bak beside it. Later saves keep that copy, so it stays the original.",
-    BackupFolderHover => "Before every save, copies the file to the folder as file.esp.<time>.bak.",
+    BackupFolderHover => "Before every save, copies the file to the folder as file.esp.<time>.bak. The oldest copy, the original, is always kept; a file xbolt already wrote in this session is not copied again.",
     BackupKeep => "Keep",
     BackupKeepHover => "Backups kept per file (0: all).",
     BackupMade => "Backup",

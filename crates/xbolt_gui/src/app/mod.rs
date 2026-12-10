@@ -141,6 +141,8 @@ pub(crate) struct App {
     glossary: Option<((Game, u64), Arc<Glossary>)>,
     dict_generation: u64,
     job: Option<Job>,
+    /// Files saves of this session wrote: not backed up again.
+    written: std::collections::HashSet<PathBuf>,
     heuristic: Option<actions::HeuristicJob>,
 
     filter: String,
@@ -217,6 +219,7 @@ impl App {
             glossary: None,
             dict_generation: 0,
             job: None,
+            written: std::collections::HashSet::new(),
             heuristic: None,
             filter: String::new(),
             status_filter: None,

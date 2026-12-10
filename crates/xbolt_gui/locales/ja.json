@@ -25,7 +25,7 @@
   "backup_beside": "同じ場所",
   "backup_beside_hover": "初回の保存前に、同じ場所へ file.esp.bak としてコピーする。以後の保存では上書きしないので、元のファイルが残る。",
   "backup_folder": "フォルダー",
-  "backup_folder_hover": "保存のたびに、フォルダーへ file.esp.<日時>.bak としてコピーする。",
+  "backup_folder_hover": "保存のたびに、フォルダーへ file.esp.<日時>.bak としてコピーする。最も古いコピー (原本) は常に残す。このセッションで xbolt が書いたファイルは再コピーしない。",
   "backup_keep": "保持数",
   "backup_keep_hover": "ファイルごとに残すバックアップの数 (0 で全て)。",
   "backup_made": "バックアップ",
