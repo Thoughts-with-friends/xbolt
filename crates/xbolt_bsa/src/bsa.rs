@@ -147,6 +147,11 @@ impl Bsa {
         self.entries.keys().map(String::as_str)
     }
 
+    /// Every file: its normalized path and stored size.
+    pub fn files(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.entries.iter().map(|(p, e)| (p.as_str(), u64::from(e.size)))
+    }
+
     pub fn contains(&self, path: &str) -> bool {
         self.entries.contains_key(&normalize(path))
     }

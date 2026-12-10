@@ -1,6 +1,6 @@
 [package]
 name                   = "xbolt_bsa"
-description            = "Read Bethesda archives (Skyrim LE/SE .bsa, Fallout 4/76 and Starfield .ba2) without C/C++ libraries."
+description            = "Read and write Bethesda archives (Skyrim LE/SE .bsa, Fallout 4/76 and Starfield .ba2) without C/C++ libraries."
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true

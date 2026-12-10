@@ -1,8 +1,9 @@
-//! Read Bethesda archives without C/C++ libraries:
+//! Read and write Bethesda archives without C/C++ libraries:
 //!
 //! - `.bsa` v104 (Skyrim LE, zlib) and v105 (Skyrim SE, LZ4 frames): [`bsa`]
 //! - `.ba2` general archives (`GNRL`) of Fallout 4/76 and Starfield (zlib, or
 //!   LZ4 blocks in Starfield's v3): [`ba2`]
+//! - writing them, all but Starfield's archives: [`write`]
 //!
 //! Only the index is read on [`Archive::open`]; file contents are read on
 //! demand with a seek, so multi-gigabyte archives are cheap to open.
@@ -20,6 +21,7 @@
 pub mod ba2;
 pub mod bsa;
 mod data_dir;
+pub mod write;
 
 use std::path::{Path, PathBuf};
 
@@ -107,6 +109,15 @@ impl Archive {
         match self {
             Self::Bsa(a) => Box::new(a.paths()),
             Self::Ba2(a) => Box::new(a.paths()),
+        }
+    }
+
+    /// Every file: its normalized path and size (as stored: compressed
+    /// files of BSA archives count their compressed size).
+    pub fn files(&self) -> Box<dyn Iterator<Item = (&str, u64)> + '_> {
+        match self {
+            Self::Bsa(a) => Box::new(a.files()),
+            Self::Ba2(a) => Box::new(a.files()),
         }
     }
 
