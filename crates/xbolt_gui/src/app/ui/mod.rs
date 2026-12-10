@@ -64,13 +64,15 @@ impl App {
         let opacity = ((SHOWN - age) / FADE).min(1.0) as f32;
         let p = crate::glass::Palette::get(&self.ctx);
         let text = text.clone();
-        let r = egui::Area::new(egui::Id::unique("xbolt_toast"))
+        // The click has its own id: the area's is registered with last
+        // frame's rect, which differs once the text (and so the size) changes.
+        let clicked = egui::Area::new(egui::Id::unique("xbolt_toast"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -40.0])
             .interactable(true)
             .show(&self.ctx, |ui| {
                 ui.set_opacity(opacity);
-                egui::Frame::new()
+                let r = egui::Frame::new()
                     .fill(p.sheet)
                     .stroke(egui::Stroke::new(1.0, p.glass_border))
                     .corner_radius(10)
@@ -85,9 +87,12 @@ impl App {
                         ui.set_max_width(420.0);
                         ui.add(egui::Label::new(egui::RichText::new(text).color(p.text)).selectable(false));
                     })
+                    .response;
+                ui.interact(r.rect, ui.unique_id().with("dismiss"), egui::Sense::click())
+                    .clicked()
             })
-            .response;
-        if r.interact(egui::Sense::click()).clicked() {
+            .inner;
+        if clicked {
             self.toast = None;
         }
         self.ctx.request_repaint_after(std::time::Duration::from_millis(100));
