@@ -119,6 +119,9 @@ pub(crate) struct Archives {
     pub trees: Vec<FolderNode>,
     /// The folders open in the tree: (archive, folder).
     pub expanded: std::collections::HashSet<(usize, String)>,
+    /// The list shows other files: scroll it back to the top (else a short
+    /// list stays scrolled past its end, and looks empty).
+    pub scroll_top: bool,
     /// The preview of a row (its index).
     pub preview: Option<(usize, super::Preview)>,
     /// A drag out of the window, started this frame.
@@ -166,6 +169,12 @@ impl Archives {
         if self.view_key.as_ref() == Some(&key) {
             return;
         }
+        // Only reordered: the rows stay where they are.
+        let moved = self
+            .view_key
+            .as_ref()
+            .is_none_or(|k| (&k.0, &k.1, &k.2, k.3, k.5) != (&key.0, &key.1, &key.2, key.3, key.5));
+        self.scroll_top |= moved;
         self.view_error = None;
         let matcher: Box<dyn Fn(&str) -> bool> = if self.search.is_empty() {
             Box::new(|_| true)

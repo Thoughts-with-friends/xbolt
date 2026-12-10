@@ -357,7 +357,11 @@ impl App {
             (head(i18n.t(K::Archive), ArchiveSort::Archive), ArchiveSort::Archive),
         ];
         let names: Vec<String> = a.open.iter().map(|x| short_path(x.path())).collect();
-        TableBuilder::new(ui)
+        let mut table = TableBuilder::new(ui);
+        if std::mem::take(&mut a.scroll_top) {
+            table = table.scroll_to_row(0, Some(Align::TOP));
+        }
+        table
             .id_salt("archive_table")
             .striped(false)
             .resizable(true)
