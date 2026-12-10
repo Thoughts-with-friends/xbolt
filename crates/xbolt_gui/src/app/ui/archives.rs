@@ -31,6 +31,8 @@ enum TreeEvent {
     Extract(usize, String),
     /// Drag a folder out of the window.
     Drag(usize, String),
+    /// Open (`true`) or close a folder (empty: the archive) and all under it.
+    ExpandAll(usize, String, bool),
 }
 
 /// The subfolders of `node`, indented by `depth`; the open ones with theirs.
@@ -79,6 +81,15 @@ fn folder_rows(
                 {
                     events.push(TreeEvent::Extract(archive, child.path.clone()));
                 }
+                if !child.children.is_empty() {
+                    ui.separator();
+                    if ui.button(i18n.t(K::ExpandAll)).clicked() {
+                        events.push(TreeEvent::ExpandAll(archive, child.path.clone(), true));
+                    }
+                    if ui.button(i18n.t(K::CollapseAll)).clicked() {
+                        events.push(TreeEvent::ExpandAll(archive, child.path.clone(), false));
+                    }
+                }
             });
             ui.label(widgets::muted(ui, child.files.to_string()));
         });
@@ -91,6 +102,8 @@ fn folder_rows(
 /// What the context menu of the rows asked for.
 enum RowAction {
     Extract,
+    /// Open with the program of its kind (`true`: the text editor).
+    Open(usize, bool),
     CopyPath,
     SelectAll,
 }
@@ -185,6 +198,14 @@ impl App {
                                 if ui.button(self.i18n.t(K::ExtractArchive)).clicked() {
                                     events.push(TreeEvent::Extract(i, String::new()));
                                 }
+                                ui.separator();
+                                if ui.button(self.i18n.t(K::ExpandAll)).clicked() {
+                                    events.push(TreeEvent::ExpandAll(i, String::new(), true));
+                                }
+                                if ui.button(self.i18n.t(K::CollapseAll)).clicked() {
+                                    events.push(TreeEvent::ExpandAll(i, String::new(), false));
+                                }
+                                ui.separator();
                                 if ui.button(self.i18n.t(K::ShowInFolder)).clicked() {
                                     let _ = crate::reveal::reveal_file(arc.path());
                                 }
@@ -210,6 +231,7 @@ impl App {
                             }
                         }
                         TreeEvent::Extract(i, path) => extract = Some(a.rows_under(i, &path)),
+                        TreeEvent::ExpandAll(i, path, open) => a.expand_all(i, &path, open),
                         TreeEvent::Drag(i, path) => {
                             a.drag_out = Some(crate::app::actions::DragOut {
                                 rows: a.rows_under(i, &path),
@@ -380,6 +402,13 @@ impl App {
                         if ui.button(format!("{}{suffix}", i18n.t(K::ExtractSelected))).clicked() {
                             action = Some(RowAction::Extract);
                         }
+                        if ui.button(i18n.t(K::OpenWithDefault)).clicked() {
+                            action = Some(RowAction::Open(id, false));
+                        }
+                        if ui.button(i18n.t(K::OpenInTextEditor)).clicked() {
+                            action = Some(RowAction::Open(id, true));
+                        }
+                        ui.separator();
                         if ui.button(format!("{}{suffix}", i18n.t(K::CopyPath))).clicked() {
                             action = Some(RowAction::CopyPath);
                         }
@@ -434,10 +463,90 @@ impl App {
                 let text: Vec<&str> = a.selected_rows().iter().map(|&i| a.rows[i].path.as_str()).collect();
                 self.ctx.copy_text(text.join("\n"));
             }
+            Some(RowAction::Open(id, text)) => self.open_row_with(id, text),
             Some(RowAction::SelectAll) => {
                 self.archives.selected = self.archives.view.iter().copied().collect();
             }
             None => {}
+        }
+    }
+
+    /// The preview of the file selected (the last clicked), right.
+    pub(super) fn archive_preview_panel(&mut self, ui: &mut egui::Ui) {
+        let a = &self.archives;
+        let Some(id) = a.anchor.filter(|id| a.selected.len() == 1 && a.selected.contains(id)) else {
+            return;
+        };
+        self.ensure_preview(id);
+        let p = Palette::get(&self.ctx);
+        let mut open = None;
+        egui::Panel::right("archive_preview")
+            .resizable(true)
+            .default_size(380.0)
+            .size_range(240.0..=900.0)
+            .frame(egui::Frame::NONE.fill(p.fill).inner_margin(Margin::symmetric(10, 8)))
+            .show(ui, |ui| {
+                let a = &self.archives;
+                let Some(row) = a.rows.get(id) else { return };
+                ui.add(Label::new(RichText::new(short_path(std::path::Path::new(&row.path))).strong()).truncate())
+                    .on_hover_text(&row.path);
+                ui.horizontal(|ui| {
+                    ui.label(widgets::muted(ui, human_bytes(row.size)));
+                    if ui.add(Button::new(self.i18n.t(K::OpenWithDefault)).small()).clicked() {
+                        open = Some(false);
+                    }
+                    if ui.add(Button::new(self.i18n.t(K::OpenInTextEditor)).small()).clicked() {
+                        open = Some(true);
+                    }
+                });
+                ui.separator();
+                let Some((_, preview)) = &a.preview else { return };
+                use crate::app::actions::Preview;
+                match preview {
+                    Preview::Text { text, cut, encoding } => {
+                        ui.label(widgets::muted(
+                            ui,
+                            if *cut {
+                                format!("{encoding} · {}", self.i18n.t(K::PreviewCut))
+                            } else {
+                                encoding.clone()
+                            },
+                        ));
+                        egui::ScrollArea::both()
+                            .id_salt("preview_text")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.add(
+                                    Label::new(RichText::new(text.as_str()).monospace().size(12.0)).selectable(true),
+                                );
+                            });
+                    }
+                    Preview::Image(tex) => {
+                        let [w, h] = tex.resolution();
+                        ui.label(widgets::muted(ui, format!("{w} × {h}")));
+                        egui::ScrollArea::both().id_salt("preview_image").show(ui, |ui| {
+                            ui.add(
+                                egui::Image::new(tex)
+                                    .max_width(ui.available_width())
+                                    .maintain_aspect_ratio(true),
+                            );
+                        });
+                    }
+                    Preview::Hex(hex) | Preview::Error(hex) => {
+                        egui::ScrollArea::both()
+                            .id_salt("preview_hex")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.add(Label::new(RichText::new(hex.as_str()).monospace().size(11.5)).selectable(true));
+                            });
+                    }
+                    Preview::TooLarge => {
+                        ui.label(widgets::muted(ui, self.i18n.t(K::PreviewTooLarge)));
+                    }
+                }
+            });
+        if let Some(text) = open {
+            self.open_row_with(id, text);
         }
     }
 

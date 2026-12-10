@@ -35,7 +35,7 @@ lz4_flex     = { version = "0.14.2", default-features = false, features = ["fram
 # Pinned to llama-cpp-rs main, as plamo-translate-desktop does: the crates.io release (0.1.161)
 # vendors llama.cpp 0.6.0, which lacks the `plamo3` tokenizer of the PLaMo 3 Translate GGUF files.
 llama-cpp-2  = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "0364f5da1c6a6ee37f507031f116ce4a09b28594", default-features = false }
-image        = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image        = { version = "0.25", default-features = false, features = ["bmp", "dds", "jpeg", "png", "tga", "webp"] }
 open         = "5.4.5"
 quick-xml    = "0.42.0"
 rayon        = "1.12.0"

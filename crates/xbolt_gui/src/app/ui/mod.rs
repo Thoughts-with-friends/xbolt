@@ -34,6 +34,7 @@ impl App {
             crate::settings::Page::Archives => {
                 self.archive_status(ui);
                 self.archive_sidebar(ui);
+                self.archive_preview_panel(ui);
                 egui::CentralPanel::no_frame().show(ui, |ui| self.archive_main(ui));
             }
         }

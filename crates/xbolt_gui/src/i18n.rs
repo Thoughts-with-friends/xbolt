@@ -293,8 +293,8 @@ keys! {
     TranslatePage => "Translate",
     ArchivesPage => "Archives",
     ArchivesEmpty => "Open .bsa/.ba2 archives or drop them here.",
-    OpenArchives => "Open…",
-    PackArchive => "Pack…",
+    OpenArchives => "Open",
+    PackArchive => "Pack",
     PackArchiveHover => "Makes an archive of a folder, or of the files of it ticked.",
     ExtractSelected => "Extract selected",
     ExtractShown => "Extract shown",
@@ -314,7 +314,7 @@ keys! {
     TickShown => "Tick shown",
     UntickShown => "Untick shown",
     PackFormat => "Format",
-    PackCompress => "Compress",
+    PackCompress => "Compress the data",
     PackOutput => "Output",
     Pack => "Pack",
     ExtractFolder => "Extract folder",
@@ -326,6 +326,13 @@ keys! {
     DeleteModel => "Delete this downloaded model",
     DeleteModelConfirm => "Deletes the file for good (unloaded first if loaded).",
     ModelDeleted => "Model deleted",
+    OpenWithDefault => "Open",
+    OpenInTextEditor => "Open in text editor",
+    OpenedWith => "Opened in a temporary folder",
+    PreviewCut => "the start only",
+    PreviewTooLarge => "Too large to preview: open it instead.",
+    ExpandAll => "Expand all",
+    CollapseAll => "Collapse all",
 }
 
 /// The loaded GUI translation.

@@ -119,6 +119,8 @@ pub(crate) struct Archives {
     pub trees: Vec<FolderNode>,
     /// The folders open in the tree: (archive, folder).
     pub expanded: std::collections::HashSet<(usize, String)>,
+    /// The preview of a row (its index).
+    pub preview: Option<(usize, super::Preview)>,
     /// A drag out of the window, started this frame.
     pub drag_out: Option<DragOut>,
     pub search: String,
@@ -240,7 +242,31 @@ impl Archives {
         self.anchor = None;
         self.folder = None;
         self.expanded.clear();
+        self.preview = None;
         self.generation += 1;
+    }
+
+    /// Opens (`open`) or closes, in the tree of archive `archive`, the folder
+    /// `folder` (`meshes/`; empty: the archive) and every folder under it.
+    pub(crate) fn expand_all(&mut self, archive: usize, folder: &str, open: bool) {
+        if !open {
+            self.expanded.retain(|(a, p)| *a != archive || !p.starts_with(folder));
+            return;
+        }
+        let Some(mut node) = self.trees.get(archive) else {
+            return;
+        };
+        for part in folder.split('/').filter(|p| !p.is_empty()) {
+            let Some(n) = node.children.get(part) else { return };
+            node = n;
+        }
+        let mut stack = vec![node];
+        while let Some(n) = stack.pop() {
+            if !n.path.is_empty() && !n.children.is_empty() {
+                self.expanded.insert((archive, n.path.clone()));
+            }
+            stack.extend(n.children.values());
+        }
     }
 
     /// The rows of archive `archive` under `folder` (`meshes/`).
@@ -554,5 +580,21 @@ mod tests {
         assert_eq!(a.children["b"].path, "a/b/");
         assert_eq!(t.children["c"].files, 1);
         assert_eq!(t.children.len(), 2);
+    }
+
+    #[test]
+    fn expands_and_collapses_a_subtree() {
+        let mut a = Archives::new();
+        a.trees = vec![FolderNode::build(["a/b/c/x", "a/y", "d/e/z"].into_iter())];
+        a.expand_all(0, "a/", true);
+        let mut open: Vec<_> = a.expanded.iter().map(|(_, p)| p.as_str()).collect();
+        open.sort_unstable();
+        // Folders without subfolders have nothing to open.
+        assert_eq!(open, ["a/", "a/b/"]);
+        a.expand_all(0, "", true);
+        assert!(a.expanded.contains(&(0, "d/".to_owned())));
+        a.expand_all(0, "a/", false);
+        let open: Vec<_> = a.expanded.iter().map(|(_, p)| p.as_str()).collect();
+        assert_eq!(open, ["d/"]);
     }
 }
