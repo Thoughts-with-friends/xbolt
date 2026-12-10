@@ -28,7 +28,8 @@ enum TreeEvent {
     /// Open or close a folder.
     Toggle(usize, String),
     /// Extract the files under a folder (empty: all) of an archive.
-    Extract(usize, String),
+    /// The second value: under their paths (else each file alone).
+    Extract(usize, String, bool),
     /// Drag a folder out of the window.
     Drag(usize, String),
     /// Open (`true`) or close a folder (empty: the archive) and all under it.
@@ -75,11 +76,10 @@ fn folder_rows(
                 events.push(TreeEvent::Drag(archive, child.path.clone()));
             }
             r.context_menu(|ui| {
-                if ui
-                    .button(format!("{} ({})", i18n.t(K::ExtractFolder), child.files))
-                    .clicked()
-                {
-                    events.push(TreeEvent::Extract(archive, child.path.clone()));
+                for (k, keep) in [(K::ExtractWithPaths, true), (K::ExtractFilesOnly, false)] {
+                    if ui.button(format!("{} ({})", i18n.t(k), child.files)).clicked() {
+                        events.push(TreeEvent::Extract(archive, child.path.clone(), keep));
+                    }
                 }
                 if !child.children.is_empty() {
                     ui.separator();
@@ -101,7 +101,8 @@ fn folder_rows(
 
 /// What the context menu of the rows asked for.
 enum RowAction {
-    Extract,
+    /// Under their paths (else each file alone).
+    Extract(bool),
     /// Open with the program of its kind (`true`: the text editor).
     Open(usize, bool),
     CopyPath,
@@ -129,7 +130,7 @@ impl App {
             .add_enabled(idle && !selected.is_empty(), Button::new(label).primary())
             .clicked()
         {
-            self.extract_rows(selected);
+            self.extract_rows(selected, self.archives.keep_folders);
         }
         let shown = self.archives.view.clone();
         let label = format!("{} ({})", self.i18n.t(K::ExtractShown), shown.len());
@@ -138,7 +139,7 @@ impl App {
             .on_hover_text(self.i18n.t(K::ExtractShownHover))
             .clicked()
         {
-            self.extract_rows(shown);
+            self.extract_rows(shown, self.archives.keep_folders);
         }
         ui.add(Switch::new(
             &mut self.archives.keep_folders,
@@ -195,8 +196,10 @@ impl App {
                                 close = Some(Some(i));
                             }
                             r.context_menu(|ui| {
-                                if ui.button(self.i18n.t(K::ExtractArchive)).clicked() {
-                                    events.push(TreeEvent::Extract(i, String::new()));
+                                for (k, keep) in [(K::ExtractWithPaths, true), (K::ExtractFilesOnly, false)] {
+                                    if ui.button(format!("{} ({n})", self.i18n.t(k))).clicked() {
+                                        events.push(TreeEvent::Extract(i, String::new(), keep));
+                                    }
                                 }
                                 ui.separator();
                                 if ui.button(self.i18n.t(K::ExpandAll)).clicked() {
@@ -230,7 +233,7 @@ impl App {
                                 a.expanded.insert((i, path));
                             }
                         }
-                        TreeEvent::Extract(i, path) => extract = Some(a.rows_under(i, &path)),
+                        TreeEvent::Extract(i, path, keep) => extract = Some((a.rows_under(i, &path), keep)),
                         TreeEvent::ExpandAll(i, path, open) => a.expand_all(i, &path, open),
                         TreeEvent::Drag(i, path) => {
                             a.drag_out = Some(crate::app::actions::DragOut {
@@ -243,8 +246,8 @@ impl App {
                 if let Some(i) = close {
                     self.close_archive(i);
                 }
-                if let Some(rows) = extract {
-                    self.extract_rows(rows);
+                if let Some((rows, keep)) = extract {
+                    self.extract_rows(rows, keep);
                 }
             });
     }
@@ -403,9 +406,12 @@ impl App {
                     }
                     resp.context_menu(|ui| {
                         let suffix = format!(" ({})", n_selected.max(1));
-                        if ui.button(format!("{}{suffix}", i18n.t(K::ExtractSelected))).clicked() {
-                            action = Some(RowAction::Extract);
+                        for (k, keep) in [(K::ExtractWithPaths, true), (K::ExtractFilesOnly, false)] {
+                            if ui.button(format!("{}{suffix}", i18n.t(k))).clicked() {
+                                action = Some(RowAction::Extract(keep));
+                            }
                         }
+                        ui.separator();
                         if ui.button(i18n.t(K::OpenWithDefault)).clicked() {
                             action = Some(RowAction::Open(id, false));
                         }
@@ -458,9 +464,9 @@ impl App {
             }
         }
         match action {
-            Some(RowAction::Extract) => {
+            Some(RowAction::Extract(keep)) => {
                 let rows = self.archives.selected_rows();
-                self.extract_rows(rows);
+                self.extract_rows(rows, keep);
             }
             Some(RowAction::CopyPath) => {
                 let a = &self.archives;

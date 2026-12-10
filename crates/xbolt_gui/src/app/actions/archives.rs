@@ -364,16 +364,15 @@ impl App {
         self.archives.rebuild();
     }
 
-    /// Extracts `rows` into a folder the user picks, keeping their folders
-    /// or not ([`Archives::keep_folders`]).
-    pub(crate) fn extract_rows(&mut self, rows: Vec<usize>) {
+    /// Extracts `rows` into a folder the user picks, under their paths in
+    /// the archive (`keep`) or each file alone.
+    pub(crate) fn extract_rows(&mut self, rows: Vec<usize>, keep: bool) {
         if rows.is_empty() || self.archives.task.is_some() {
             return;
         }
         let Some(dest) = rfd::FileDialog::new().pick_folder() else {
             return;
         };
-        let keep = self.archives.keep_folders;
         let jobs: Vec<(Arc<Archive>, String)> = rows
             .iter()
             .filter_map(|&i| self.archives.rows.get(i))
@@ -524,7 +523,7 @@ impl App {
             // No drag out of a winit window here: extract where the user picks.
             let _ = frame;
             self.notify(self.t(K::DragOutUnsupported).to_owned());
-            self.extract_rows(d.rows);
+            self.extract_rows(d.rows, self.archives.keep_folders);
         }
     }
 

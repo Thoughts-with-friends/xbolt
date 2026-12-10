@@ -317,8 +317,6 @@ keys! {
     PackCompress => "Compress the data",
     PackOutput => "Output",
     Pack => "Pack",
-    ExtractFolder => "Extract folder",
-    ExtractArchive => "Extract all",
     DragOutUnsupported => "Dragging files out of the window is not supported on this system: choose a folder to extract them to.",
     ModelFolders => "Other model folders",
     ModelFoldersHover => "GGUF files of these folders (and their subfolders) are listed too, to use models another app downloaded. plamo-translate-desktop's folder is found by itself.",
@@ -333,6 +331,8 @@ keys! {
     PreviewTooLarge => "Too large to preview: open it instead.",
     ExpandAll => "Expand all",
     CollapseAll => "Collapse all",
+    ExtractWithPaths => "Extract with folders",
+    ExtractFilesOnly => "Extract files only",
 }
 
 /// The loaded GUI translation.
