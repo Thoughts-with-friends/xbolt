@@ -270,6 +270,12 @@ keys! {
     StorageMoved => "Data folder moved",
     StorageNotMoved => "Data folder not moved",
     StorageSwitched => "Now using the data folder",
+    DictUseAll => "All",
+    DictUseNone => "None",
+    DictApplySelection => "Reload with the ticked files",
+    DictSelectionHover => "Only ticked dictionary files are used. Unticked ones are remembered per mode.",
+    DictOtherLanguage => "other languages: not loaded",
+    DictUnused => "not used",
 }
 
 /// The loaded GUI translation.

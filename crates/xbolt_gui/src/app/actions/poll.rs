@@ -72,7 +72,18 @@ impl App {
                         self.auto_apply_dictionary(path);
                     }
                 }
-                Msg::DictLoaded { game, dict, errors } => {
+                Msg::DictLoaded {
+                    game,
+                    dict,
+                    errors,
+                    found,
+                } => {
+                    let known = self.dict_found.entry(game).or_default();
+                    for f in found {
+                        if !known.contains(&f) {
+                            known.push(f);
+                        }
+                    }
                     for e in errors {
                         self.log(e);
                     }

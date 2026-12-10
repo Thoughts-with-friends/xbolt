@@ -155,6 +155,35 @@ pub fn read_file(path: &Path) -> Result<(Vec<DictEntry>, Option<LanguagePair>)> 
     }
 }
 
+/// The dictionary files under `dir` that [`Dictionary::load_dir`] imports:
+/// `.sst`, `.xml`, `.cache`, `.eet` and OpenMW's, sorted. With `game`,
+/// ESP-ESM Translator dictionaries named for another game are left out.
+pub fn files_in(dir: &Path, game: Option<Game>) -> Vec<PathBuf> {
+    let other_game = |p: &Path| {
+        game.is_some_and(|g| {
+            p.extension().is_some_and(|e| e.eq_ignore_ascii_case(eet::EXTENSION))
+                && (eet::game(p).is_some_and(|x| x != g) || eet::names_unsupported_game(p))
+        })
+    };
+    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(dir)
+        .into_iter()
+        .filter_map(std::result::Result::ok)
+        .filter(|e| e.file_type().is_file())
+        .map(walkdir::DirEntry::into_path)
+        .filter(|p| {
+            p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                ["sst", "xml", vocabulary::CACHE_EXTENSION, eet::EXTENSION]
+                    .iter()
+                    .chain(pair::OPENMW_EXTENSIONS)
+                    .any(|x| e.eq_ignore_ascii_case(x))
+            })
+        })
+        .filter(|p| !other_game(p))
+        .collect();
+    files.sort();
+    files
+}
+
 impl Dictionary {
     /// An empty dictionary.
     pub fn new() -> Self {
@@ -182,28 +211,7 @@ impl Dictionary {
     /// skipped (it keeps those of all games in one folder).
     /// Returns the files that failed.
     pub fn load_dir(&mut self, dir: &Path, languages: Option<(&str, &str)>, game: Option<Game>) -> Vec<Error> {
-        let other_game = |p: &Path| {
-            game.is_some_and(|g| {
-                p.extension().is_some_and(|e| e.eq_ignore_ascii_case(eet::EXTENSION))
-                    && (eet::game(p).is_some_and(|x| x != g) || eet::names_unsupported_game(p))
-            })
-        };
-        let files: Vec<PathBuf> = walkdir::WalkDir::new(dir)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-            .filter(|e| e.file_type().is_file())
-            .map(walkdir::DirEntry::into_path)
-            .filter(|p| {
-                p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                    ["sst", "xml", vocabulary::CACHE_EXTENSION, eet::EXTENSION]
-                        .iter()
-                        .chain(pair::OPENMW_EXTENSIONS)
-                        .any(|x| e.eq_ignore_ascii_case(x))
-                })
-            })
-            .filter(|p| !other_game(p))
-            .collect();
-        self.load_files(&files, languages, game, "")
+        self.load_files(&files_in(dir, game), languages, game, "")
     }
 
     /// Imports the given dictionary files, in parallel. See [`Self::load_dir`]

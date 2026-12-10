@@ -39,6 +39,8 @@ enum Msg {
         game: Game,
         dict: Dictionary,
         errors: Vec<String>,
+        /// Every dictionary file found, the unticked ones too.
+        found: Vec<PathBuf>,
     },
     /// An xTranslator installation was copied.
     Imported(Result<actions::Imported, String>),
@@ -135,6 +137,13 @@ pub(crate) struct App {
     /// Dictionaries per game, loaded when a file of the game is first shown.
     dicts: std::collections::BTreeMap<Game, Arc<Dictionary>>,
     loaded_games: std::collections::HashSet<Game>,
+    /// The dictionary files of each mode, used or not (see
+    /// [`GameSettings::disabled_dicts`](crate::settings::GameSettings)).
+    dict_found: std::collections::BTreeMap<Game, Vec<PathBuf>>,
+    /// The search of the list of dictionary files.
+    dict_search: String,
+    /// The ticked dictionary files changed since they were loaded.
+    dict_selection_changed: bool,
     /// Files opened before their mode's dictionary was loaded: it is applied
     /// to them when it is ([`Settings::auto_apply_dict`](crate::settings::Settings)).
     auto_apply: Vec<PathBuf>,
@@ -215,6 +224,9 @@ impl App {
             cur: 0,
             dicts: std::collections::BTreeMap::new(),
             loaded_games: std::collections::HashSet::new(),
+            dict_found: std::collections::BTreeMap::new(),
+            dict_search: String::new(),
+            dict_selection_changed: false,
             auto_apply: Vec::new(),
             glossary: None,
             dict_generation: 0,

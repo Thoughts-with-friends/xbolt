@@ -13,7 +13,7 @@ use rayon::prelude::*;
 use xbolt_core::{
     Game, Status,
     dict::{
-        Dictionary, Glossary,
+        Dictionary, Glossary, files_in,
         heuristic::HeuristicMatch,
         markup::{Adapt, has_markup},
     },
@@ -100,6 +100,8 @@ impl App {
     /// Drops the dictionaries of `game` and loads them again.
     pub(crate) fn reload_dict(&mut self, game: Game) {
         self.dicts.remove(&game);
+        self.dict_found.remove(&game);
+        self.dict_selection_changed = false;
         self.loaded_games.remove(&game);
         self.dict_generation += 1;
         self.ensure_dict(game);
@@ -135,22 +137,26 @@ impl App {
         // Translated plugins are in the language translated into.
         let plugin_lang = gs.dest_lang.clone();
         let langs = self.s.only_matching_dicts.then_some((gs.source_lang, gs.dest_lang));
+        let disabled: std::collections::HashSet<PathBuf> = gs.disabled_dicts.iter().map(PathBuf::from).collect();
         self.background(move || {
             let mut dict = Dictionary::new();
             let l = langs.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
-            let errors = match src {
-                DictSource::Dir(d) => dict.load_dir(&d, l, Some(game)),
+            let mut found: Vec<PathBuf> = match src {
+                DictSource::Dir(d) => files_in(&d, Some(game)),
                 DictSource::Many { dirs, files } => {
-                    let mut errors: Vec<_> = dirs.iter().flat_map(|d| dict.load_dir(d, l, Some(game))).collect();
-                    errors.extend(dict.load_files(&files, l, Some(game), &plugin_lang));
-                    errors
+                    dirs.iter().flat_map(|d| files_in(d, Some(game))).chain(files).collect()
                 }
-                DictSource::Files(f) => dict.load_files(&f, l, Some(game), &plugin_lang),
+                DictSource::Files(f) => f,
             };
+            let mut seen = std::collections::HashSet::new();
+            found.retain(|f| seen.insert(f.clone()));
+            let used: Vec<PathBuf> = found.iter().filter(|f| !disabled.contains(*f)).cloned().collect();
+            let errors = dict.load_files(&used, l, Some(game), &plugin_lang);
             Msg::DictLoaded {
                 game,
                 dict,
                 errors: errors.into_iter().map(|e| e.to_string()).collect(),
+                found,
             }
         });
     }
@@ -160,6 +166,7 @@ impl App {
     pub(crate) fn clear_dictionary(&mut self) {
         let game = self.game();
         self.dicts.remove(&game);
+        self.dict_found.remove(&game);
         let gs = self.s.game_mut(game);
         gs.dict_dirs.clear();
         gs.dict_files.clear();

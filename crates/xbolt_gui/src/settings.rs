@@ -220,6 +220,9 @@ pub(crate) struct GameSettings {
     /// Dictionary files loaded besides, any game's (`BDD_Oblivion.eet` for
     /// Oblivion's Skyrim port).
     pub dict_files: Vec<String>,
+    /// Dictionary files found but not loaded (unticked in the list of the
+    /// mode's dictionaries). Empty: all are used.
+    pub disabled_dicts: Vec<String>,
     /// String tables of the vocabulary (`Skyrim` for `Skyrim_english.STRINGS`).
     pub vocabulary: Vec<String>,
     /// Replacements (`from`, `to`), in order, in translations taken from
@@ -242,6 +245,7 @@ impl GameSettings {
             strings_dir: String::new(),
             dict_dirs: Vec::new(),
             dict_files: Vec::new(),
+            disabled_dicts: Vec::new(),
             vocabulary: game.default_vocabulary().iter().map(|s| (*s).to_owned()).collect(),
             replacements: Vec::new(),
         }
