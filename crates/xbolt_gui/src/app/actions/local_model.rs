@@ -34,6 +34,8 @@ pub(crate) struct LocalModel {
     /// The files were listed once (the window lists them when first shown).
     pub listed: bool,
     pub download: Option<DownloadJob>,
+    /// The downloaded model whose deletion is to be confirmed.
+    pub confirm_delete: Option<PathBuf>,
 }
 
 impl LocalModel {
@@ -258,6 +260,25 @@ impl App {
         if xbolt_plamo::engine::current().is_some() {
             xbolt_plamo::engine::set_current(None);
             self.log("model unloaded");
+        }
+    }
+
+    /// Deletes a model xbolt downloaded, unloading it first if it is loaded.
+    pub(crate) fn delete_model(&mut self, path: &std::path::Path) {
+        self.local.confirm_delete = None;
+        if xbolt_plamo::engine::current().is_some_and(|e| same_file(e.path(), path)) {
+            self.unload_model();
+        }
+        // Compared before the file is gone (they are compared canonical).
+        let selected = same_file(std::path::Path::new(self.s.local.model.trim()), path);
+        match std::fs::remove_file(path) {
+            Ok(()) => {
+                if selected {
+                    self.s.local.model.clear();
+                }
+                self.notify(format!("{}: {}", self.t(crate::i18n::K::ModelDeleted), path.display()));
+            }
+            Err(e) => self.notify(format!("{}: {e}", path.display())),
         }
     }
 

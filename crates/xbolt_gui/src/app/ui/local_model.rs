@@ -155,17 +155,46 @@ impl App {
             ui.label(widgets::muted(ui, crate::paths::models_dir().display().to_string()));
         }
         let mut select = None;
+        let mut delete = None;
+        let ours = crate::paths::models_dir();
         for m in models {
             let s = m.display().to_string();
             let name = crate::app::short_path(&m);
             let dir = m.parent().map(|d| d.display().to_string()).unwrap_or_default();
             let size = std::fs::metadata(&m).map(|x| human_size(x.len())).unwrap_or_default();
-            if widgets::nav_item(ui, self.s.local.model == s, &name, &dir, Some(&size))
-                .on_hover_text(&s)
-                .clicked()
-            {
-                select = Some(m);
-            }
+            // Only xbolt's own downloads can be deleted, not other apps' models.
+            let own = m.starts_with(&ours);
+            ui.horizontal(|ui| {
+                if own {
+                    if self.local.confirm_delete.as_ref() == Some(&m) {
+                        if ui
+                            .add(Button::new(self.i18n.t(K::Delete)).small().danger())
+                            .on_hover_text(self.i18n.t(K::DeleteModelConfirm))
+                            .clicked()
+                        {
+                            delete = Some(m.clone());
+                        }
+                        if ui.add(Button::new(self.i18n.t(K::Cancel)).small().ghost()).clicked() {
+                            self.local.confirm_delete = None;
+                        }
+                    } else if ui
+                        .add(Button::new("🗑").small().ghost())
+                        .on_hover_text(self.i18n.t(K::DeleteModel))
+                        .clicked()
+                    {
+                        self.local.confirm_delete = Some(m.clone());
+                    }
+                }
+                if widgets::nav_item(ui, self.s.local.model == s, &name, &dir, Some(&size))
+                    .on_hover_text(&s)
+                    .clicked()
+                {
+                    select = Some(m);
+                }
+            });
+        }
+        if let Some(m) = delete {
+            self.delete_model(&m);
         }
 
         // Folders of other apps' models (plamo-translate-desktop's is found

@@ -323,6 +323,9 @@ keys! {
     ModelFolders => "Other model folders",
     ModelFoldersHover => "GGUF files of these folders (and their subfolders) are listed too, to use models another app downloaded. plamo-translate-desktop's folder is found by itself.",
     ModelPathHint => "Path of a .gguf file",
+    DeleteModel => "Delete this downloaded model",
+    DeleteModelConfirm => "Deletes the file for good (unloaded first if loaded).",
+    ModelDeleted => "Model deleted",
 }
 
 /// The loaded GUI translation.
